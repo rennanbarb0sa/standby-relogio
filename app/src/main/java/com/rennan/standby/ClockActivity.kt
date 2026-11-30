@@ -1,6 +1,14 @@
 package com.rennan.standby
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
 import android.view.GestureDetector
@@ -11,10 +19,49 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 
-/** Relógio em tela cheia, aberto pelo botão do app. */
+/** Observa o sensor de luz para o modo noturno automático. */
+class LightWatcher(private val ctx: Context, private val onChange: (Boolean) -> Unit) : SensorEventListener {
+    private val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+
+    fun start() {
+        if (Prefs(ctx).nightMode != 2) return
+        val s = sm.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return
+        sm.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    fun stop() {
+        sm.unregisterListener(this)
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val lux = event.values[0]
+        val was = LightState.dark
+        // escurece abaixo de 3 lux e volta acima de 12 (evita ficar piscando)
+        val now = if (was) lux < 12f else lux < 3f
+        if (now != was) {
+            LightState.dark = now
+            onChange(now)
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+}
+
+/** Relógio em tela cheia, aberto pelo botão do app ou ao conectar o carregador. */
 class ClockActivity : Activity() {
 
-    private lateinit var clock: ClockView
+    private lateinit var pager: Pager
+    private lateinit var light: LightWatcher
+    private val clocks = mutableListOf<ClockView>()
+    private var closeRegistered = false
+    private var fromCharger = false
+
+    // Fecha o relógio quando o carregador é desconectado
+    private val closeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (fromCharger) finish()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,26 +71,88 @@ class ClockActivity : Activity() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        clock = ClockView(this)
-        setContentView(clock)
-        hideBars()
+        fromCharger = intent?.getBooleanExtra(EXTRA_FROM_CHARGER, false) ?: false
+        applyLockScreen()
 
         val prefs = Prefs(this)
-        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
+        pager = StandbyScreens.build(this) { clock ->
+            clocks.add(clock)
+            val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
 
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                prefs.color = (prefs.color + 1) % Palette.COUNT
-                clock.invalidate()
-                return true
-            }
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    prefs.color = (prefs.color + 1) % Palette.COUNT
+                    clocks.forEach { it.invalidate() }
+                    return true
+                }
 
-            override fun onLongPress(e: MotionEvent) {
-                finish()
-            }
-        })
-        clock.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
-        Toast.makeText(this, "Toque duplo: trocar cor · Segure: sair", Toast.LENGTH_SHORT).show()
+                override fun onLongPress(e: MotionEvent) {
+                    finish()
+                }
+            })
+            clock.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
+        }
+        setContentView(pager)
+        hideBars()
+
+        light = LightWatcher(this) { applyNight() }
+
+        val f = IntentFilter(ChargeService.ACTION_CLOSE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(closeReceiver, f, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(closeReceiver, f)
+        }
+        closeRegistered = true
+        Toast.makeText(this, "Deslize para o lado · Toque duplo: cor · Segure: sair", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        light.start()
+        applyNight()
+    }
+
+    override fun onPause() {
+        light.stop()
+        super.onPause()
+    }
+
+    /** No modo noturno o brilho da tela vai para o mínimo. */
+    private fun applyNight() {
+        val night = isNightNow(Prefs(this))
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (night) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        clocks.forEach { it.invalidate() }
+        pager.invalidate()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_FROM_CHARGER, false)) fromCharger = true
+        applyLockScreen()
+    }
+
+    override fun onDestroy() {
+        if (closeRegistered) {
+            try { unregisterReceiver(closeReceiver) } catch (e: Exception) { }
+            closeRegistered = false
+        }
+        super.onDestroy()
+    }
+
+    /** Liga a tela e mostra por cima do bloqueio, se essa opção estiver ativa. */
+    @Suppress("DEPRECATION")
+    private fun applyLockScreen() {
+        val locked = Prefs(this).showLocked
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(locked)
+            setTurnScreenOn(fromCharger)
+        } else {
+            if (locked) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -51,6 +160,7 @@ class ClockActivity : Activity() {
         if (hasFocus) hideBars()
     }
 
+    @Suppress("DEPRECATION")
     private fun hideBars() {
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
@@ -59,11 +169,14 @@ class ClockActivity : Activity() {
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         } else {
-            @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
                 or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         }
+    }
+
+    companion object {
+        const val EXTRA_FROM_CHARGER = "from_charger"
     }
 }

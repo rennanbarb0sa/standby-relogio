@@ -24,7 +24,18 @@ jobs:
           gradle-version: "8.9"
 
       - name: Compilar
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+
+      - name: Publicar log do erro
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: log-${{ github.run_number }}
+          name: Log de erro ${{ github.run_number }}
+          prerelease: true
+          files: build.log
 
       - name: Renomear APK
         run: cp app/build/outputs/apk/debug/app-debug.apk StandBy.apk
@@ -37,7 +48,7 @@ jobs:
       - name: Publicar versão para baixar no celular
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: StandBy v1.0.${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: StandBy v2.0.${{ github.run_number }}
           body: "Toque em StandBy.apk abaixo para baixar e instalar no celular."
           files: StandBy.apk

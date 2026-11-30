@@ -35,9 +35,78 @@ class Prefs(ctx: Context) {
     var nightRed: Boolean
         get() = sp.getBoolean("nightRed", false)
         set(v) { sp.edit().putBoolean("nightRed", v).apply() }
+    /** Abrir o relógio sozinho ao conectar o carregador */
+    var autoOpen: Boolean
+        get() = sp.getBoolean("autoOpen", false)
+        set(v) { sp.edit().putBoolean("autoOpen", v).apply() }
+    /** Mostrar o relógio por cima da tela bloqueada */
+    var showLocked: Boolean
+        get() = sp.getBoolean("showLocked", true)
+        set(v) { sp.edit().putBoolean("showLocked", v).apply() }
+
+    // ---- relógio ----
+    var animate: Boolean
+        get() = sp.getBoolean("animate", true)
+        set(v) { sp.edit().putBoolean("animate", v).apply() }
+    var showAlarm: Boolean
+        get() = sp.getBoolean("showAlarm", true)
+        set(v) { sp.edit().putBoolean("showAlarm", v).apply() }
+    /** 0 = desligado, 1 = por horário (22h às 6h), 2 = pelo sensor de luz */
+    var nightMode: Int
+        get() = sp.getInt("nightMode", if (sp.getBoolean("nightRed", false)) 1 else 0)
+        set(v) { sp.edit().putInt("nightMode", v).apply() }
+    var glassPhoto: String
+        get() = sp.getString("glassPhoto", "") ?: ""
+        set(v) { sp.edit().putString("glassPhoto", v).apply() }
+    /** Temas salvos: "estilo,cor,corPersonalizada,intensidade" separados por ";" */
+    var themes: String
+        get() = sp.getString("themes", "") ?: ""
+        set(v) { sp.edit().putString("themes", v).apply() }
+
+    // ---- telas extras ----
+    var pageWeather: Boolean
+        get() = sp.getBoolean("pageWeather", false)
+        set(v) { sp.edit().putBoolean("pageWeather", v).apply() }
+    var pageAgenda: Boolean
+        get() = sp.getBoolean("pageAgenda", false)
+        set(v) { sp.edit().putBoolean("pageAgenda", v).apply() }
+    var pageMusic: Boolean
+        get() = sp.getBoolean("pageMusic", false)
+        set(v) { sp.edit().putBoolean("pageMusic", v).apply() }
+    var pagePhotos: Boolean
+        get() = sp.getBoolean("pagePhotos", false)
+        set(v) { sp.edit().putBoolean("pagePhotos", v).apply() }
+    var pageBattery: Boolean
+        get() = sp.getBoolean("pageBattery", true)
+        set(v) { sp.edit().putBoolean("pageBattery", v).apply() }
+    /** Fotos do porta-retrato (uma por linha) */
+    var photos: String
+        get() = sp.getString("photos", "") ?: ""
+        set(v) { sp.edit().putString("photos", v).apply() }
+    var weatherCache: String
+        get() = sp.getString("weatherCache", "") ?: ""
+        set(v) { sp.edit().putString("weatherCache", v).apply() }
+    var weatherTime: Long
+        get() = sp.getLong("weatherTime", 0L)
+        set(v) { sp.edit().putLong("weatherTime", v).apply() }
+
+    // ---- regras para abrir sozinho ----
+    var ruleLandscape: Boolean
+        get() = sp.getBoolean("ruleLandscape", false)
+        set(v) { sp.edit().putBoolean("ruleLandscape", v).apply() }
+    var ruleNight: Boolean
+        get() = sp.getBoolean("ruleNight", false)
+        set(v) { sp.edit().putBoolean("ruleNight", v).apply() }
+    var ruleWireless: Boolean
+        get() = sp.getBoolean("ruleWireless", false)
+        set(v) { sp.edit().putBoolean("ruleWireless", v).apply() }
+    var ruleNotInUse: Boolean
+        get() = sp.getBoolean("ruleNotInUse", false)
+        set(v) { sp.edit().putBoolean("ruleNotInUse", v).apply() }
 }
 
-enum class Kind { SOLID, TRANSLUCENT, GLASS }
+
+enum class Kind { SOLID, TRANSLUCENT, GLASS, ANALOG }
 
 data class ClockStyle(
     val name: String,
@@ -64,7 +133,8 @@ object Styles {
         ClockStyle("Vidro", "inter_display_xb.otf", null, Kind.GLASS,
             stretchY = 1.9f, tracking = -0.04f, twoTone = false),
         ClockStyle("Translúcida", "poppins_medium.ttf", null, Kind.TRANSLUCENT,
-            stretchY = 1.3f, tracking = -0.03f, twoTone = false)
+            stretchY = 1.3f, tracking = -0.03f, twoTone = false),
+        ClockStyle("Ponteiros", "inter_display_xb.otf", null, Kind.ANALOG, twoTone = false)
     )
 
     fun get(i: Int): ClockStyle = all[i.coerceIn(0, all.size - 1)]
@@ -130,5 +200,20 @@ object Palette {
         hsv[0] = ((hsv[0] + deg) % 360f + 360f) % 360f
         if (hsv[1] < 0.25f) hsv[1] = 0.45f // branco/cinza: dá um pouco de cor ao fundo do vidro
         return Color.HSVToColor(hsv)
+    }
+}
+
+/** Estado do sensor de luz, compartilhado entre o relógio e a tela cheia. */
+object LightState {
+    @Volatile var dark = false
+}
+
+/** Diz se o modo noturno deve estar ativo agora. */
+fun isNightNow(p: Prefs): Boolean {
+    val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    return when (p.nightMode) {
+        1 -> h >= 22 || h < 6
+        2 -> LightState.dark
+        else -> false
     }
 }

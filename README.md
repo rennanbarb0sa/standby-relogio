@@ -2,6 +2,13 @@
 
 Relógio grande no estilo StandBy do iPhone para celulares Android (feito para o Galaxy S24 Ultra).
 
+## Novidades da versão 2.0
+- Abre sozinho ao conectar o carregador (com regras: horizontal, só à noite, só sem fio, não abrir em uso)
+- Telas extras deslizando para o lado: clima de Macapá, agenda, música tocando, porta-retrato e bateria
+- Estilo 9: relógio de ponteiros · animação na troca dos números · próximo alarme
+- Foto sua de fundo no estilo Vidro · temas favoritos · modo noturno pelo sensor de luz
+- Novo ícone (Vidro)
+
 ## Recursos
 - 8 estilos de relógio: Arredondada, Fina, Condensada, Clássica, Geométrica, Pesada, Vidro (iOS 26) e Translúcida
 - 10 cores, degradê e cor personalizada

@@ -1,10 +1,15 @@
 package com.rennan.standby
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -16,14 +21,21 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 
-/** Tela de configurações: estilo, cor, transparência e opções. */
+/** Tela de configurações: tudo tem seu botão de ligar e desligar. */
 class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var clockPreview: ClockView
     private lateinit var styleRow: LinearLayout
     private lateinit var colorRow: LinearLayout
+    private lateinit var themeRow: LinearLayout
+    private lateinit var nightRow: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var permBox: LinearLayout
+    private lateinit var photoInfo: TextView
+    private lateinit var glassInfo: TextView
 
     private val bg = Color.parseColor("#0E0E10")
     private val chip = Color.parseColor("#26262B")
@@ -38,7 +50,7 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(28), dp(18), dp(36))
+            setPadding(dp(18), dp(28), dp(18), dp(40))
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(bg)
@@ -58,19 +70,19 @@ class MainActivity : Activity() {
         }
         root.addView(card, lp(dp(18)))
 
+        root.addView(button("Abrir relógio agora", true) {
+            startActivity(Intent(this, ClockActivity::class.java))
+        }, lp(dp(12)))
+
+        // ---------- aparência ----------
+        root.addView(header("Aparência"))
         root.addView(section("Estilo"))
         styleRow = LinearLayout(this)
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(styleRow)
-        })
+        root.addView(hscroll(styleRow))
 
         root.addView(section("Cor"))
         colorRow = LinearLayout(this).apply { setPadding(0, dp(4), 0, dp(4)) }
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(colorRow)
-        })
+        root.addView(hscroll(colorRow))
 
         root.addView(section("Cor personalizada"))
         val hsv = FloatArray(3)
@@ -88,39 +100,110 @@ class MainActivity : Activity() {
             refresh()
         })
 
-        root.addView(section("Opções"))
+        root.addView(section("Temas favoritos"))
+        root.addView(note("Toque para usar · segure para apagar"))
+        themeRow = LinearLayout(this)
+        root.addView(hscroll(themeRow))
+
+        // ---------- relógio ----------
+        root.addView(header("Relógio"))
         root.addView(toggle("Mostrar segundos", prefs.showSeconds) { prefs.showSeconds = it })
         root.addView(toggle("Mostrar data", prefs.showDate) { prefs.showDate = it })
+        root.addView(toggle("Mostrar próximo alarme", prefs.showAlarm) { prefs.showAlarm = it })
+        root.addView(toggle("Animação ao trocar os números", prefs.animate) { prefs.animate = it })
         root.addView(toggle("Números sobrepostos (estilos 1 e 6)", prefs.overlap) { prefs.overlap = it })
-        root.addView(toggle("Vermelho automático à noite (22h às 6h)", prefs.nightRed) { prefs.nightRed = it })
 
-        root.addView(button("Abrir relógio agora", true) {
-            startActivity(Intent(this, ClockActivity::class.java))
-        }, lp(dp(22)))
-        root.addView(button("Abrir sozinho ao carregar", false) {
-            try {
-                startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
-            } catch (e: Exception) {
-                startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+        root.addView(section("Foto de fundo do estilo Vidro"))
+        glassInfo = note("")
+        root.addView(glassInfo)
+        val glassBtns = LinearLayout(this)
+        glassBtns.addView(smallButton("Escolher foto") { pickImages(REQ_GLASS, false) })
+        glassBtns.addView(smallButton("Usar degradê") {
+            prefs.glassPhoto = ""
+            updateInfos(); refresh()
+        })
+        root.addView(glassBtns)
+
+        root.addView(section("Modo noturno"))
+        root.addView(note("Vermelho e brilho no mínimo para não incomodar no escuro"))
+        nightRow = LinearLayout(this)
+        root.addView(hscroll(nightRow))
+
+        // ---------- telas extras ----------
+        root.addView(header("Telas extras"))
+        root.addView(note("Deslize o dedo para o lado no relógio para trocar de tela"))
+        root.addView(toggle("Clima de Macapá", prefs.pageWeather) { prefs.pageWeather = it })
+        root.addView(toggle("Agenda do dia", prefs.pageAgenda) {
+            prefs.pageAgenda = it
+            if (it && checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CAL)
             }
-        }, lp(dp(10)))
-        root.addView(text(
-            "Para abrir sozinho: toque em \"Abrir sozinho ao carregar\", escolha StandBy " +
-                "em Protetor de tela e marque para mostrar durante o carregamento. " +
-                "Deixe a rotação automática ligada e o celular deitado.",
-            14f, muted
-        ), lp(dp(12)))
+        })
+        root.addView(toggle("Música tocando agora", prefs.pageMusic) {
+            prefs.pageMusic = it
+            if (it && !musicAllowed()) {
+                Toast.makeText(this, "Ative \"StandBy\" na lista e volte para o app", Toast.LENGTH_LONG).show()
+                open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+            updateStatus()
+        })
+        root.addView(toggle("Porta-retrato com suas fotos", prefs.pagePhotos) { prefs.pagePhotos = it })
+        photoInfo = note("")
+        root.addView(photoInfo)
+        root.addView(smallButton("Escolher fotos") { pickImages(REQ_PHOTOS, true) })
+        root.addView(toggle("Bateria", prefs.pageBattery) { prefs.pageBattery = it })
 
-        buildStyles()
-        buildColors()
+        // ---------- abrir ao carregar ----------
+        root.addView(header("Abrir ao carregar"))
+        root.addView(toggle("Abrir o relógio ao conectar o carregador", prefs.autoOpen) {
+            prefs.autoOpen = it
+            if (it) {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+                }
+                ChargeService.start(this)
+            } else {
+                ChargeService.stop(this)
+            }
+            updateStatus()
+        })
+        root.addView(toggle("Também com a tela bloqueada", prefs.showLocked) { prefs.showLocked = it })
+        root.addView(section("Regras (opcional)"))
+        root.addView(toggle("Só com o celular deitado na horizontal", prefs.ruleLandscape) { prefs.ruleLandscape = it })
+        root.addView(toggle("Só à noite (20h às 8h)", prefs.ruleNight) { prefs.ruleNight = it })
+        root.addView(toggle("Só no carregador sem fio", prefs.ruleWireless) { prefs.ruleWireless = it })
+        root.addView(toggle("Não abrir se eu estiver usando o celular", prefs.ruleNotInUse) { prefs.ruleNotInUse = it })
+
+        permBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.parseColor("#1B1530"), dp(18).toFloat())
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+        }
+        status = text("", 15f, Color.WHITE)
+        permBox.addView(status)
+        permBox.addView(button("Permitir \"Aparecer sobre outros apps\"", true) {
+            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }, lp(dp(10)))
+        permBox.addView(button("Bateria: não otimizar o StandBy", false) {
+            open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }, lp(dp(8)))
+        root.addView(permBox, lp(dp(14)))
+
+        root.addView(button("Protetor de tela do sistema (opcional)", false) {
+            open(Intent(Settings.ACTION_DREAM_SETTINGS))
+        }, lp(dp(14)))
+        root.addView(note("Gestos no relógio: deslize para trocar de tela, toque duplo troca a cor, segure para sair."))
+
+        buildStyles(); buildColors(); buildThemes(); buildNight(); updateInfos()
     }
 
     override fun onResume() {
         super.onResume()
         if (::styleRow.isInitialized) {
-            buildStyles()
-            buildColors()
+            buildStyles(); buildColors(); buildThemes(); buildNight(); updateInfos(); updateStatus()
             refresh()
+            if (prefs.autoOpen) ChargeService.start(this)
         }
     }
 
@@ -128,24 +211,86 @@ class MainActivity : Activity() {
         clockPreview.invalidate()
     }
 
+    // ---------- permissões e estado ----------
+
+    private fun musicAllowed(): Boolean {
+        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        return s.contains(packageName)
+    }
+
+    private fun updateStatus() {
+        val overlay = ChargeService.canOpen(this)
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val battery = pm.isIgnoringBatteryOptimizations(packageName)
+        val lines = mutableListOf<String>()
+        lines.add(if (prefs.autoOpen) "✅ Abrir ao carregar: ligado" else "⚪ Abrir ao carregar: desligado")
+        lines.add(if (overlay) "✅ Aparecer sobre outros apps: permitido" else "⚠️ Falta permitir \"Aparecer sobre outros apps\"")
+        lines.add(if (battery) "✅ Bateria: não otimizado" else "⚠️ Bateria: otimizado (a Samsung pode fechar o app)")
+        if (prefs.pageMusic) lines.add(if (musicAllowed()) "✅ Música: acesso liberado" else "⚠️ Música: falta liberar o acesso às notificações")
+        status.text = lines.joinToString("\n")
+    }
+
+    private fun updateInfos() {
+        val n = prefs.photos.split("\n").count { it.isNotBlank() }
+        photoInfo.text = if (n == 0) "Nenhuma foto escolhida" else "$n foto(s) escolhida(s) · troca a cada 1 minuto"
+        glassInfo.text = if (prefs.glassPhoto.isEmpty()) "Usando degradê da cor escolhida" else "Usando uma foto sua"
+    }
+
+    private fun open(i: Intent) {
+        try { startActivity(i) } catch (e: Exception) {
+            try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (e2: Exception) { }
+        }
+    }
+
+    // ---------- fotos ----------
+
+    @Suppress("DEPRECATION")
+    private fun pickImages(req: Int, multiple: Boolean) {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("image/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        try { startActivityForResult(i, req) } catch (e: Exception) { }
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        val uris = mutableListOf<Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (k in 0 until clip.itemCount) uris.add(clip.getItemAt(k).uri)
+        } else {
+            data.data?.let { uris.add(it) }
+        }
+        for (u in uris) {
+            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+        }
+        when (requestCode) {
+            REQ_GLASS -> uris.firstOrNull()?.let {
+                prefs.glassPhoto = it.toString()
+                if (Styles.get(prefs.style).kind != Kind.GLASS) prefs.style = 6
+            }
+            REQ_PHOTOS -> if (uris.isNotEmpty()) {
+                prefs.photos = uris.joinToString("\n") { it.toString() }
+                prefs.pagePhotos = true
+            }
+        }
+        recreate()
+    }
+
+    // ---------- linhas de escolha ----------
+
     private fun buildStyles() {
         styleRow.removeAllViews()
         Styles.all.forEachIndexed { i, st ->
-            val t = TextView(this)
-            t.text = "${i + 1} · ${st.name}"
-            t.setTextColor(Color.WHITE)
-            t.textSize = 16f
-            t.typeface = Fonts.get(this, st)
-            t.setPadding(dp(16), dp(10), dp(16), dp(10))
-            t.background = rounded(if (i == prefs.style) accent else chip, dp(22).toFloat())
-            t.setOnClickListener {
+            styleRow.addView(chipView("${i + 1} · ${st.name}", i == prefs.style) {
                 prefs.style = i
                 buildStyles()
                 refresh()
-            }
-            val p = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            p.marginEnd = dp(8)
-            styleRow.addView(t, p)
+            }.apply { typeface = Fonts.get(this@MainActivity, st) })
         }
     }
 
@@ -176,7 +321,66 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildThemes() {
+        themeRow.removeAllViews()
+        val list = prefs.themes.split(";").filter { it.count { c -> c == ',' } == 3 }
+        list.forEachIndexed { i, t ->
+            val parts = t.split(",")
+            val st = Styles.get(parts[0].toIntOrNull() ?: 0)
+            val v = chipView("★ ${i + 1} · ${st.name}", false) {
+                prefs.style = parts[0].toIntOrNull() ?: 0
+                prefs.color = parts[1].toIntOrNull() ?: 0
+                prefs.customColor = parts[2].toIntOrNull() ?: Color.WHITE
+                prefs.opacity = parts[3].toIntOrNull() ?: 100
+                recreate()
+            }
+            v.setOnLongClickListener {
+                prefs.themes = list.filterIndexed { j, _ -> j != i }.joinToString(";")
+                buildThemes()
+                true
+            }
+            themeRow.addView(v)
+        }
+        if (list.size < 8) {
+            themeRow.addView(chipView("+ Salvar o atual", false) {
+                val cur = "${prefs.style},${prefs.color},${prefs.customColor},${prefs.opacity}"
+                prefs.themes = (list + cur).joinToString(";")
+                buildThemes()
+                Toast.makeText(this, "Tema salvo", Toast.LENGTH_SHORT).show()
+            })
+        }
+    }
+
+    private fun buildNight() {
+        nightRow.removeAllViews()
+        listOf("Desligado", "Por horário (22h às 6h)", "Sensor de luz").forEachIndexed { i, name ->
+            nightRow.addView(chipView(name, prefs.nightMode == i) {
+                prefs.nightMode = i
+                buildNight()
+            })
+        }
+    }
+
     // ---------- pequenos ajudantes de layout ----------
+
+    private fun chipView(label: String, selected: Boolean, onClick: () -> Unit): TextView {
+        val t = TextView(this)
+        t.text = label
+        t.setTextColor(Color.WHITE)
+        t.textSize = 16f
+        t.setPadding(dp(16), dp(10), dp(16), dp(10))
+        t.background = rounded(if (selected) accent else chip, dp(22).toFloat())
+        t.setOnClickListener { onClick() }
+        val p = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        p.marginEnd = dp(8)
+        t.layoutParams = p
+        return t
+    }
+
+    private fun hscroll(v: View): HorizontalScrollView = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(v)
+    }
 
     private fun lp(top: Int): LinearLayout.LayoutParams {
         val p = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -199,9 +403,17 @@ class MainActivity : Activity() {
         return t
     }
 
+    private fun note(s: String): TextView = text(s, 14f, muted).apply { setPadding(0, dp(2), 0, dp(6)) }
+
+    private fun header(s: String): TextView {
+        val t = text(s, 22f, Color.WHITE)
+        t.setPadding(0, dp(30), 0, dp(4))
+        return t
+    }
+
     private fun section(s: String): TextView {
         val t = text(s, 17f, Color.WHITE)
-        t.setPadding(0, dp(22), 0, dp(8))
+        t.setPadding(0, dp(18), 0, dp(8))
         return t
     }
 
@@ -240,5 +452,18 @@ class MainActivity : Activity() {
         t.background = rounded(if (primary) accent else chip, dp(16).toFloat())
         t.setOnClickListener { onClick() }
         return t
+    }
+
+    private fun smallButton(label: String, onClick: () -> Unit): TextView {
+        val t = chipView(label, false, onClick)
+        (t.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4)
+        return t
+    }
+
+    companion object {
+        private const val REQ_GLASS = 11
+        private const val REQ_PHOTOS = 12
+        private const val REQ_CAL = 13
+        private const val REQ_NOTIF = 14
     }
 }
