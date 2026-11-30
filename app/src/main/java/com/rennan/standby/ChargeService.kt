@@ -43,6 +43,7 @@ class ChargeService : Service(), SensorEventListener {
             when (intent.action) {
                 Intent.ACTION_POWER_CONNECTED -> onPlugged()
                 Intent.ACTION_POWER_DISCONNECTED -> onUnplugged()
+                Intent.ACTION_SCREEN_ON -> onScreenOn()
             }
         }
     }
@@ -53,6 +54,7 @@ class ChargeService : Service(), SensorEventListener {
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_SCREEN_ON)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, f, Context.RECEIVER_EXPORTED)
@@ -86,11 +88,24 @@ class ChargeService : Service(), SensorEventListener {
     private fun onPlugged() {
         val p = Prefs(this)
         if (!p.autoOpen) return
-        // A informação de "sem fio" demora um instante para atualizar
+        // A informação de "sem fio" demora um instante para atualizar;
+        // sem essa regra, abre na hora.
+        val delay = if (p.ruleWireless) 1500L else 0L
         handler.postDelayed({
             if (!passesFixedRules(p)) return@postDelayed
             if (p.ruleLandscape) startWatching() else tryOpen()
-        }, 1500L)
+        }, delay)
+    }
+
+    /** Botão lateral apertado: se estiver carregando, mostra o relógio na hora. */
+    private fun onScreenOn() {
+        val p = Prefs(this)
+        if (!p.autoOpen || !p.showOnPower) return
+        if (!isCharging(this)) return
+        if (!passesFixedRules(p)) return
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (!km.isKeyguardLocked) return // já desbloqueado: não atrapalha
+        openClock(this)
     }
 
     private fun onUnplugged() {
@@ -207,6 +222,11 @@ class ChargeService : Service(), SensorEventListener {
         }
 
         fun canOpen(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+
+        fun isCharging(ctx: Context): Boolean {
+            val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            return (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        }
 
         fun isWireless(ctx: Context): Boolean {
             val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

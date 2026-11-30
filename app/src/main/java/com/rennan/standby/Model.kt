@@ -44,6 +44,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("showLocked", true)
         set(v) { sp.edit().putBoolean("showLocked", v).apply() }
 
+    /** Mostrar o relógio ao apertar o botão lateral enquanto carrega */
+    var showOnPower: Boolean
+        get() = sp.getBoolean("showOnPower", true)
+        set(v) { sp.edit().putBoolean("showOnPower", v).apply() }
+
     // ---- relógio ----
     var animate: Boolean
         get() = sp.getBoolean("animate", true)

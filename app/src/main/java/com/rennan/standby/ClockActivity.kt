@@ -1,6 +1,7 @@
 package com.rennan.standby
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -18,6 +19,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
+import kotlin.math.abs
 
 /** Observa o sensor de luz para o modo noturno automático. */
 class LightWatcher(private val ctx: Context, private val onChange: (Boolean) -> Unit) : SensorEventListener {
@@ -92,8 +94,10 @@ class ClockActivity : Activity() {
             })
             clock.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
         }
+        pager.onSwipeUp = { unlock() }
         setContentView(pager)
         hideBars()
+        preferLowRefreshRate()
 
         light = LightWatcher(this) { applyNight() }
 
@@ -104,7 +108,7 @@ class ClockActivity : Activity() {
             registerReceiver(closeReceiver, f)
         }
         closeRegistered = true
-        Toast.makeText(this, "Deslize para o lado · Toque duplo: cor · Segure: sair", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Deslize para cima: desbloquear · Para o lado: telas · Toque duplo: cor", Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {
@@ -126,6 +130,37 @@ class ClockActivity : Activity() {
         }
         clocks.forEach { it.invalidate() }
         pager.invalidate()
+    }
+
+    /** Deslizou para cima: fecha o relógio e abre o desbloqueio do celular. */
+    private fun unlock() {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (Build.VERSION.SDK_INT >= 26 && km.isKeyguardLocked) {
+            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { finish() }
+                override fun onDismissCancelled() { recreate() }
+                override fun onDismissError() { finish() }
+            })
+        } else {
+            finish()
+        }
+    }
+
+    /** Pede para a tela rodar a 60 Hz enquanto o relógio está aberto (gasta menos bateria). */
+    @Suppress("DEPRECATION")
+    private fun preferLowRefreshRate() {
+        try {
+            val d = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            if (d == null) return
+            val cur = d.mode
+            val best = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .minByOrNull { abs(it.refreshRate - 60f) } ?: return
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = best.modeId
+                preferredRefreshRate = best.refreshRate
+            }
+        } catch (e: Exception) { }
     }
 
     override fun onNewIntent(intent: Intent) {

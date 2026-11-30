@@ -169,6 +169,8 @@ class MainActivity : Activity() {
             updateStatus()
         })
         root.addView(toggle("Também com a tela bloqueada", prefs.showLocked) { prefs.showLocked = it })
+        root.addView(toggle("Mostrar ao apertar o botão lateral (carregando)", prefs.showOnPower) { prefs.showOnPower = it })
+        root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))
         root.addView(toggle("Só com o celular deitado na horizontal", prefs.ruleLandscape) { prefs.ruleLandscape = it })
         root.addView(toggle("Só à noite (20h às 8h)", prefs.ruleNight) { prefs.ruleNight = it })
@@ -193,7 +195,7 @@ class MainActivity : Activity() {
         root.addView(button("Protetor de tela do sistema (opcional)", false) {
             open(Intent(Settings.ACTION_DREAM_SETTINGS))
         }, lp(dp(14)))
-        root.addView(note("Gestos no relógio: deslize para trocar de tela, toque duplo troca a cor, segure para sair."))
+        root.addView(note("Gestos no relógio: deslize para cima para desbloquear, para o lado para trocar de tela, toque duplo troca a cor, segure para sair."))
 
         buildStyles(); buildColors(); buildThemes(); buildNight(); updateInfos()
     }

@@ -127,8 +127,13 @@ class Pager(context: Context) : FrameLayout(context) {
     private val pages = mutableListOf<View>()
     var index = 0
         private set
+    /** Chamado quando a pessoa desliza para cima (desbloquear). */
+    var onSwipeUp: (() -> Unit)? = null
+
     private var downX = 0f
     private var downY = 0f
+    private var mode = 0 // 0 = nada, 1 = arrastando para o lado, 2 = deslizando para cima
+    private var neighbor = -1
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -144,28 +149,31 @@ class Pager(context: Context) : FrameLayout(context) {
             addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             pages.add(v)
         }
-        show(0, 0)
+        index = 0
+        layoutPages()
     }
 
-    fun show(i: Int, dir: Int) {
-        if (pages.isEmpty()) return
-        index = (i + pages.size) % pages.size
-        pages.forEachIndexed { j, v -> v.visibility = if (j == index) View.VISIBLE else View.GONE }
-        if (dir != 0) {
-            val v = pages[index]
-            v.alpha = 0f
-            v.translationX = dir * width * 0.15f
-            v.animate().alpha(1f).translationX(0f).setDuration(260).start()
+    private fun layoutPages() {
+        pages.forEachIndexed { j, v ->
+            v.animate().cancel()
+            v.translationX = 0f
+            v.translationY = 0f
+            v.alpha = 1f
+            v.visibility = if (j == index) View.VISIBLE else View.INVISIBLE
         }
         invalidate()
     }
 
+    private fun wrap(i: Int) = (i + pages.size) % pages.size
+
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; mode = 0 }
             MotionEvent.ACTION_MOVE -> {
-                val dx = abs(e.x - downX)
-                if (dx > slop * 2 && dx > abs(e.y - downY)) return true
+                val dx = e.x - downX
+                val dy = e.y - downY
+                if (abs(dx) > slop * 1.5f && abs(dx) > abs(dy) && pages.size > 1) { mode = 1; return true }
+                if (-dy > slop * 2 && abs(dy) > abs(dx) * 1.3f && onSwipeUp != null) { mode = 2; return true }
             }
         }
         return false
@@ -173,15 +181,80 @@ class Pager(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; mode = 0 }
+            MotionEvent.ACTION_MOVE -> {
                 val dx = e.x - downX
-                if (abs(dx) > width * 0.1f && pages.size > 1) {
-                    if (dx < 0) show(index + 1, 1) else show(index - 1, -1)
+                val dy = e.y - downY
+                if (mode == 0) {
+                    if (abs(dx) > slop && abs(dx) > abs(dy) && pages.size > 1) mode = 1
+                    else if (-dy > slop * 2 && onSwipeUp != null) mode = 2
                 }
+                if (mode == 1) drag(dx)
+                if (mode == 2) {
+                    // o relógio sobe junto com o dedo
+                    val cur = pages[index]
+                    cur.translationY = dy.coerceAtMost(0f)
+                    cur.alpha = 1f + (dy.coerceAtMost(0f) / height)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val dx = e.x - downX
+                val dy = e.y - downY
+                if (mode == 1) settle(dx)
+                if (mode == 2) {
+                    val cur = pages[index]
+                    if (-dy > height * 0.18f && e.actionMasked == MotionEvent.ACTION_UP) {
+                        cur.animate().translationY(-height.toFloat()).alpha(0f).setDuration(180)
+                            .withEndAction { onSwipeUp?.invoke() }.start()
+                    } else {
+                        cur.animate().translationY(0f).alpha(1f).setDuration(180).start()
+                    }
+                }
+                mode = 0
             }
         }
         return true
+    }
+
+    /** A tela atual e a vizinha acompanham o dedo. */
+    private fun drag(dx: Float) {
+        val w = width.toFloat()
+        val want = if (dx < 0) wrap(index + 1) else wrap(index - 1)
+        if (want != neighbor) {
+            if (neighbor >= 0 && neighbor != index) pages[neighbor].visibility = View.INVISIBLE
+            neighbor = want
+        }
+        val cur = pages[index]
+        cur.translationX = dx
+        if (neighbor != index) {
+            val n = pages[neighbor]
+            n.visibility = View.VISIBLE
+            n.translationX = dx + (if (dx < 0) w else -w)
+        }
+        invalidate()
+    }
+
+    /** Ao soltar: troca de tela se arrastou o suficiente, senão volta. */
+    private fun settle(dx: Float) {
+        val w = width.toFloat()
+        val cur = pages[index]
+        if (neighbor < 0 || neighbor == index) { cur.animate().translationX(0f).setDuration(200).start(); return }
+        val n = pages[neighbor]
+        if (abs(dx) > w * 0.18f) {
+            val dir = if (dx < 0) -1f else 1f
+            cur.animate().translationX(dir * w).setDuration(220).start()
+            n.animate().translationX(0f).setDuration(220).withEndAction {
+                cur.visibility = View.INVISIBLE
+                cur.translationX = 0f
+            }.start()
+            index = neighbor
+        } else {
+            cur.animate().translationX(0f).setDuration(200).start()
+            val back = if (dx < 0) w else -w
+            n.animate().translationX(back).setDuration(200).withEndAction { n.visibility = View.INVISIBLE }.start()
+        }
+        neighbor = -1
+        invalidate()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
