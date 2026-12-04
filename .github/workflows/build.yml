@@ -50,5 +50,5 @@ jobs:
         with:
           tag_name: v3.0.${{ github.run_number }}
           name: Tempus 3.0.${{ github.run_number }}
-          body: ${{ toJSON(github.event.head_commit.message) }}
+          body: ${{ github.event.head_commit.message }}
           files: Tempus.apk

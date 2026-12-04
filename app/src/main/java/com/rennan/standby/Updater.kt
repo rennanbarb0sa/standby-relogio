@@ -57,7 +57,8 @@ object Updater {
                 }
             }
             if (url.isEmpty()) return null
-            Info(code, tag.removePrefix("v"), j.optString("body", ""), url, size)
+            val notes = j.optString("body", "").trim().removePrefix("\"").removeSuffix("\"").replace("\\n", "\n")
+            Info(code, tag.removePrefix("v"), notes, url, size)
         } catch (e: Exception) {
             null
         }
