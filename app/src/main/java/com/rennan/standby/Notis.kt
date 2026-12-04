@@ -32,8 +32,8 @@ object NotiBus {
     private val main = Handler(Looper.getMainLooper())
 
     fun post(n: NotiInfo) = main.post { listeners.forEach { it.onNoti(n) } }
-    fun setTimer(t: TimerInfo?) { timer = t; main.post { listeners.forEach { it.onTimer(t) } } }
-    fun setAlarm(a: AlarmInfo?) { alarm = a; main.post { listeners.forEach { it.onAlarm(a) } } }
+    fun publishTimer(t: TimerInfo?) { timer = t; main.post { listeners.forEach { it.onTimer(t) } } }
+    fun publishAlarm(a: AlarmInfo?) { alarm = a; main.post { listeners.forEach { it.onAlarm(a) } } }
 }
 
 /**
@@ -72,7 +72,7 @@ class MediaListener : NotificationListenerService() {
             val isAlarm = n.category == Notification.CATEGORY_ALARM && (n.actions?.size ?: 0) >= 1
             if (isAlarm) {
                 if (!posted) {
-                    if (NotiBus.alarm?.key == sbn.key) NotiBus.setAlarm(null)
+                    if (NotiBus.alarm?.key == sbn.key) NotiBus.publishAlarm(null)
                     return
                 }
                 val acts = n.actions ?: emptyArray()
@@ -83,19 +83,19 @@ class MediaListener : NotificationListenerService() {
                 val snooze = find(listOf("soneca", "adiar", "snooze"))
                 val dismiss = find(listOf("dispensar", "parar", "descartar", "desligar", "dismiss", "stop"))
                     ?: acts.lastOrNull { it != snooze }
-                NotiBus.setAlarm(AlarmInfo(sbn.key, title.ifBlank { "Alarme" }, snooze?.actionIntent, dismiss?.actionIntent))
+                NotiBus.publishAlarm(AlarmInfo(sbn.key, title.ifBlank { "Alarme" }, snooze?.actionIntent, dismiss?.actionIntent))
                 return
             }
             val chrono = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
             if (chrono) {
                 if (posted) {
                     val down = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
-                    NotiBus.setTimer(TimerInfo(sbn.key, n.`when`, down, title))
+                    NotiBus.publishTimer(TimerInfo(sbn.key, n.`when`, down, title))
                 } else if (NotiBus.timer?.key == sbn.key) {
-                    NotiBus.setTimer(null)
+                    NotiBus.publishTimer(null)
                 }
             } else if (!posted && NotiBus.timer?.key == sbn.key) {
-                NotiBus.setTimer(null)
+                NotiBus.publishTimer(null)
             }
             return
         }
