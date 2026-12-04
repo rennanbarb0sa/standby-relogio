@@ -44,6 +44,7 @@ class ChargeService : Service(), SensorEventListener {
                 Intent.ACTION_POWER_CONNECTED -> onPlugged()
                 Intent.ACTION_POWER_DISCONNECTED -> onUnplugged()
                 Intent.ACTION_SCREEN_ON -> onScreenOn()
+                Intent.ACTION_SCREEN_OFF -> onScreenOff()
             }
         }
     }
@@ -55,6 +56,7 @@ class ChargeService : Service(), SensorEventListener {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, f, Context.RECEIVER_EXPORTED)
@@ -95,6 +97,18 @@ class ChargeService : Service(), SensorEventListener {
             if (!passesFixedRules(p)) return@postDelayed
             if (p.ruleLandscape) startWatching() else tryOpen()
         }, delay)
+    }
+
+    /**
+     * Celular bloqueado no carregador: deixa a Mesa pronta por trás do bloqueio
+     * (sem acender a tela), para ela aparecer assim que a tela ligar.
+     */
+    private fun onScreenOff() {
+        val p = Prefs(this)
+        if (!p.autoOpen || !p.returnOnLock) return
+        if (!isCharging(this)) return
+        if (!passesFixedRules(p)) return
+        openClock(this, wake = false)
     }
 
     /** Botão lateral apertado: se estiver carregando, mostra o relógio na hora. */
@@ -233,12 +247,13 @@ class ChargeService : Service(), SensorEventListener {
             return i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == BatteryManager.BATTERY_PLUGGED_WIRELESS
         }
 
-        fun openClock(ctx: Context) {
+        fun openClock(ctx: Context, wake: Boolean = true) {
             val p = Prefs(ctx)
             if (!p.autoOpen || !canOpen(ctx)) return
             val i = Intent(ctx, ClockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(ClockActivity.EXTRA_FROM_CHARGER, true)
+                .putExtra(ClockActivity.EXTRA_WAKE, wake)
             try { ctx.startActivity(i) } catch (e: Exception) { }
         }
 

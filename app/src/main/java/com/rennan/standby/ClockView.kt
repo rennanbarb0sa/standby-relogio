@@ -12,6 +12,7 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.net.Uri
 import android.util.AttributeSet
 import android.view.View
@@ -119,10 +120,11 @@ class ClockView @JvmOverloads constructor(
             return
         }
 
+        val hDisp = if (prefs.use12h) (if (hour % 12 == 0) 12 else hour % 12) else hour
         val text = if (prefs.showSeconds)
-            String.format(Locale.US, "%02d:%02d:%02d", hour, minute, second)
+            String.format(Locale.US, "%02d:%02d:%02d", hDisp, minute, second)
         else
-            String.format(Locale.US, "%02d:%02d", hour, minute)
+            String.format(Locale.US, "%02d:%02d", hDisp, minute)
 
         // animação: guarda o texto anterior quando muda
         if (text != shownText) {
@@ -133,6 +135,12 @@ class ClockView @JvmOverloads constructor(
         animP = if (!prefs.animate || prevText.length != text.length) 1f
         else ((System.currentTimeMillis() - animStart) / 450f).coerceIn(0f, 1f)
         if (animP < 1f) postInvalidateOnAnimation()
+
+        if (st.kind == Kind.FLIP) {
+            val bottomY = drawFlip(canvas, w, h, base, night, op, extraLines, if (prefs.use12h) (if (hour < 12) "AM" else "PM") else null)
+            drawFooter(canvas, w, h, bottomY, st, base, gradient, op, cal, showDate, alarm)
+            return
+        }
 
         // Medidas com tamanho de referência 100
         val tf = Fonts.get(context, st)
@@ -178,7 +186,10 @@ class ClockView @JvmOverloads constructor(
         canvas.translate(cx, cy)
         canvas.scale(1f, st.stretchY)
         when (st.kind) {
-            Kind.SOLID -> drawSolid(canvas, st, text, steps, total, baseline, base, gradient, op, overlapOn, size, dH)
+            Kind.SOLID -> drawSolid(canvas, st, text, steps, total, baseline, base, gradient, op, overlapOn, size, dH, null)
+            Kind.RAINBOW -> drawSolid(canvas, st, text, steps, total, baseline, base, false, op, overlapOn, size, dH,
+                if (night) null else Palette.RAINBOWS[prefs.rainbowPalette.coerceIn(0, Palette.RAINBOWS.size - 1)])
+            Kind.FLIP -> {}
             Kind.TRANSLUCENT -> drawTranslucent(canvas, text, steps, total, baseline, base, gradient, op, size, top, bottom, dH)
             Kind.GLASS -> drawGlass(canvas, text, steps, total, baseline, op, size, top, bottom, dH)
             Kind.ANALOG -> {}
@@ -266,10 +277,10 @@ class ClockView @JvmOverloads constructor(
     /** Estilos 1 a 6: cor sólida, com dois tons e números sobrepostos opcionais. */
     private fun drawSolid(
         c: Canvas, st: ClockStyle, text: String, steps: List<Float>, total: Float, baseline: Float,
-        base: Int, gradient: Boolean, op: Float, overlap: Boolean, size: Float, dH: Float
+        base: Int, gradient: Boolean, op: Float, overlap: Boolean, size: Float, dH: Float, rainbow: IntArray?
     ) {
         val dark = Palette.darken(base, 0.78f)
-        val colon = Palette.lighten(base, 0.45f)
+        val colon = rainbow?.get(4) ?: Palette.lighten(base, 0.45f)
         val shader: Shader? = if (gradient)
             LinearGradient(-total / 2f, 0f, total / 2f, 0f, Palette.GRADIENT_COLORS, null, Shader.TileMode.CLAMP)
         else null
@@ -281,6 +292,7 @@ class ClockView @JvmOverloads constructor(
             val isColon = ch == ':'
             val col = when {
                 isColon -> colon
+                rainbow != null -> rainbow[digitIdx % 4]
                 st.twoTone && !gradient && digitIdx % 2 == 0 -> dark
                 else -> base
             }
@@ -380,6 +392,79 @@ class ClockView @JvmOverloads constructor(
         fill.clearShadowLayer()
         fill.shader = null
         edge.shader = null
+    }
+
+    /** Estilo 10: placas que viram, como nos relógios de aeroporto. Retorna a base das placas. */
+    private fun drawFlip(c: Canvas, w: Float, h: Float, base: Int, night: Boolean, op: Float, extraLines: Int, ampm: String?): Float {
+        val now = shownText.filter { it != ':' }
+        val old = prevText.filter { it != ':' }
+        val n = now.length
+        if (n == 0) return h / 2f
+        val groups = (n + 1) / 2
+        val hShare = when (extraLines) { 0 -> 0.80f; 1 -> 0.64f; else -> 0.56f }
+        // largura: n placas + espaços pequenos dentro do par e maiores entre pares
+        val unitW = (w * 0.9f) / (n + (n - 1) * 0.1f + (groups - 1) * 0.25f)
+        val cardW = min(unitW, h * hShare / 1.5f)
+        val cardH = cardW * 1.5f
+        val gapIn = cardW * 0.1f
+        val gapOut = cardW * 0.35f
+        val total = n * cardW + (n - 1) * gapIn + (groups - 1) * (gapOut - gapIn)
+        val cy = (when (extraLines) { 0 -> h * 0.5f; 1 -> h * 0.44f; else -> h * 0.40f }) + shiftY
+        var x = (w - total) / 2f + shiftX
+        val top = cy - cardH / 2f
+        val r = cardW * 0.09f
+        val hinge = cardH * 0.018f
+        val a = (255 * op).toInt()
+        val cardTop = Color.argb(a, 43, 43, 46)
+        val cardBot = Color.argb(a, 38, 38, 41)
+        val digit = if (night) Palette.withAlpha(Palette.NIGHT_RED, op) else Palette.withAlpha(Palette.lighten(base, 0.8f), op)
+
+        fill.shader = null
+        fill.clearShadowLayer()
+        fill.typeface = Fonts.get(context, Styles.get(9))
+        fill.textAlign = Paint.Align.CENTER
+        fill.textSize = cardH * 0.74f
+        fill.getTextBounds("0", 0, 1, bounds)
+        val baseOff = -(bounds.top + bounds.bottom) / 2f
+        val e = if (animP >= 1f) 1f else 1f - (1f - animP) * (1f - animP)
+
+        fun half(left: Float, ch: Char, topHalf: Boolean, scaleY: Float) {
+            val mid = top + cardH / 2f
+            c.save()
+            if (topHalf) c.clipRect(left, top, left + cardW, mid - hinge / 2f)
+            else c.clipRect(left, mid + hinge / 2f, left + cardW, top + cardH)
+            c.scale(1f, scaleY, left + cardW / 2f, mid)
+            bgPaint.shader = null
+            bgPaint.style = Paint.Style.FILL
+            bgPaint.color = if (topHalf) cardTop else cardBot
+            c.drawRoundRect(RectF(left, top, left + cardW, top + cardH), r, r, bgPaint)
+            fill.color = digit
+            c.drawText(ch.toString(), left + cardW / 2f, mid + baseOff, fill)
+            c.restore()
+        }
+
+        for (i in 0 until n) {
+            val ch = now[i]
+            val prev = old.getOrNull(i)
+            val flipping = e < 1f && prev != null && prev != ch && old.length == now.length
+            // metade de cima: número novo; metade de baixo: antigo até a placa terminar de cair
+            half(x, ch, true, 1f)
+            half(x, if (flipping) prev!! else ch, false, 1f)
+            if (flipping) {
+                if (e < 0.5f) half(x, prev!!, true, 1f - e * 2f)
+                else half(x, ch, false, (e - 0.5f) * 2f)
+            }
+            if (i == 0 && ampm != null) {
+                datePaint.typeface = Typeface.DEFAULT_BOLD
+                datePaint.textAlign = Paint.Align.LEFT
+                datePaint.textSize = cardH * 0.08f
+                datePaint.color = Color.argb((a * 0.85f).toInt(), 220, 220, 220)
+                c.drawText(ampm, x + cardW * 0.08f, top + cardH - cardH * 0.06f, datePaint)
+                datePaint.textAlign = Paint.Align.CENTER
+            }
+            x += cardW + (if (i % 2 == 1) gapOut else gapIn)
+        }
+        return top + cardH
     }
 
     /** Estilo 9: relógio de ponteiros. */

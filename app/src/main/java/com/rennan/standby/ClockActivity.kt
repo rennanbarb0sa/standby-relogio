@@ -53,6 +53,7 @@ class LightWatcher(private val ctx: Context, private val onChange: (Boolean) -> 
 class ClockActivity : Activity() {
 
     private lateinit var pager: Pager
+    private lateinit var overlay: MesaOverlay
     private lateinit var light: LightWatcher
     private val clocks = mutableListOf<ClockView>()
     private var closeRegistered = false
@@ -95,7 +96,10 @@ class ClockActivity : Activity() {
             clock.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
         }
         pager.onSwipeUp = { unlock() }
-        setContentView(pager)
+        val root = android.widget.FrameLayout(this)
+        root.addView(pager, android.widget.FrameLayout.LayoutParams(-1, -1))
+        overlay = MesaOverlay(this, pager, root)
+        setContentView(root)
         hideBars()
         preferLowRefreshRate()
 
@@ -108,16 +112,23 @@ class ClockActivity : Activity() {
             registerReceiver(closeReceiver, f)
         }
         closeRegistered = true
-        Toast.makeText(this, "Deslize para cima: desbloquear · Para o lado: telas · Toque duplo: cor", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Toque: controles · Deslize para cima: desbloquear · Para o lado: telas", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        overlay.detector.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onResume() {
         super.onResume()
+        overlay.start()
         light.start()
         applyNight()
     }
 
     override fun onPause() {
+        overlay.stop()
         light.stop()
         super.onPause()
     }
@@ -184,7 +195,7 @@ class ClockActivity : Activity() {
         val locked = Prefs(this).showLocked
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(locked)
-            setTurnScreenOn(fromCharger)
+            setTurnScreenOn(fromCharger && (intent?.getBooleanExtra(EXTRA_WAKE, true) ?: true))
         } else {
             if (locked) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
@@ -213,5 +224,6 @@ class ClockActivity : Activity() {
 
     companion object {
         const val EXTRA_FROM_CHARGER = "from_charger"
+        const val EXTRA_WAKE = "wake"
     }
 }

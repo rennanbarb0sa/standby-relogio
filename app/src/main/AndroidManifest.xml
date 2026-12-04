@@ -18,6 +18,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
+        android:name=".TempusApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -41,7 +42,13 @@
         <activity
             android:name=".OptimizeActivity"
             android:exported="false"
-            android:label="Otimizar" />
+            android:label="Otimizar"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:label="Configuração" />
 
         <receiver
             android:name=".InstallReceiver"
@@ -102,7 +109,7 @@
         <service
             android:name=".MediaListener"
             android:exported="true"
-            android:label="Tempus - música"
+            android:label="Tempus - notificações"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

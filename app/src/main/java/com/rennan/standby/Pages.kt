@@ -52,14 +52,15 @@ object StandbyScreens {
     fun build(ctx: Context, clockGestures: (ClockView) -> Unit): Pager {
         val p = Prefs(ctx)
         val pages = mutableListOf<View>()
+        val names = mutableListOf<String>()
 
         val main = ClockView(ctx)
         clockGestures(main)
-        pages.add(main)
+        pages.add(main); names.add("🕘 Relógio")
 
-        if (p.pageWeather) pages.add(split(ctx, smallClock(ctx, clockGestures), WeatherCard(ctx), clockFirst = true))
-        if (p.pageAgenda) pages.add(split(ctx, smallClock(ctx, clockGestures), AgendaCard(ctx), clockFirst = false))
-        if (p.pageMusic) pages.add(pad(ctx, MusicCard(ctx)))
+        if (p.pageWeather) { pages.add(split(ctx, smallClock(ctx, clockGestures), WeatherCard(ctx), clockFirst = true)); names.add("🌤 Clima") }
+        if (p.pageAgenda) { pages.add(pad(ctx, AgendaCard(ctx))); names.add("📅 Agenda") }
+        if (p.pageMusic) { pages.add(pad(ctx, MusicCard(ctx))); names.add("🎵 Música") }
         if (p.pagePhotos || p.pageBattery) {
             val row = LinearLayout(ctx)
             if (p.pagePhotos) row.addView(PhotoCard(ctx), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f))
@@ -71,10 +72,11 @@ object StandbyScreens {
                 row.addView(b, lp)
             }
             pages.add(pad(ctx, row))
+            names.add(if (p.pagePhotos) "🖼 Fotos" else "🔋 Bateria")
         }
 
         val pager = Pager(ctx)
-        pager.setPages(pages)
+        pager.setPages(pages, names)
         return pager
     }
 
@@ -142,7 +144,14 @@ class Pager(context: Context) : FrameLayout(context) {
         setBackgroundColor(Color.BLACK)
     }
 
-    fun setPages(list: List<View>) {
+    /** Nomes das telas, para os botões de troca. */
+    var names: List<String> = emptyList()
+        private set
+    /** Avisado quando a tela muda. */
+    var onPageChanged: ((Int) -> Unit)? = null
+
+    fun setPages(list: List<View>, pageNames: List<String> = emptyList()) {
+        names = pageNames
         removeAllViews()
         pages.clear()
         for (v in list) {
@@ -165,6 +174,28 @@ class Pager(context: Context) : FrameLayout(context) {
     }
 
     private fun wrap(i: Int) = (i + pages.size) % pages.size
+
+    /** Vai para uma tela com animação (usado pelas setas e botões). */
+    fun goTo(target: Int) {
+        if (pages.size < 2) return
+        val t = wrap(target)
+        if (t == index) return
+        val w = width.toFloat()
+        val dir = if (t == wrap(index + 1)) -1f else 1f
+        val cur = pages[index]
+        val n = pages[t]
+        n.animate().cancel()
+        n.translationX = -dir * w
+        n.visibility = View.VISIBLE
+        cur.animate().translationX(dir * w).setDuration(240).withEndAction {
+            cur.visibility = View.INVISIBLE
+            cur.translationX = 0f
+        }.start()
+        n.animate().translationX(0f).setDuration(240).start()
+        index = t
+        onPageChanged?.invoke(index)
+        invalidate()
+    }
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
@@ -248,6 +279,7 @@ class Pager(context: Context) : FrameLayout(context) {
                 cur.translationX = 0f
             }.start()
             index = neighbor
+            onPageChanged?.invoke(index)
         } else {
             cur.animate().translationX(0f).setDuration(200).start()
             val back = if (dx < 0) w else -w
@@ -374,109 +406,326 @@ class WeatherCard(context: Context) : LinearLayout(context) {
 }
 
 // =====================================================================
-//  Agenda do dia (calendário do celular)
+//  Agenda completa: mês inteiro + eventos do dia (todas as contas)
 // =====================================================================
 
+class CalEvent(val title: String, val begin: Long, val end: Long, val allDay: Boolean, val color: Int, val calName: String, val day: Int)
+
+/** Grade do mês com bolinhas nos dias que têm compromisso. */
+class MonthView(context: Context) : View(context) {
+    var year = 0
+    var month = 0
+    var selected = 0
+    var marks: Map<Int, Int> = emptyMap()
+    var onSelect: ((Int) -> Unit)? = null
+    var onMonth: ((Int) -> Unit)? = null
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val monthFmt = SimpleDateFormat("MMMM yyyy", Locale("pt", "BR"))
+
+    private fun headerH() = height * 0.16f
+    private fun cellW() = width / 7f
+    private fun cellH() = (height - headerH() - height * 0.09f) / 6f
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        p.style = Paint.Style.FILL
+        val night = isNightNow(Prefs(context))
+        val accent = if (night) Palette.NIGHT_RED else Color.rgb(127, 92, 255)
+        val cal = Calendar.getInstance().apply { set(year, month, 1) }
+        val title = monthFmt.format(cal.time).replaceFirstChar { it.uppercase() }
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = Typeface.DEFAULT_BOLD
+        p.color = Color.WHITE
+        p.textSize = headerH() * 0.45f
+        canvas.drawText("‹   $title   ›", w / 2f, headerH() * 0.66f, p)
+
+        // dias da semana
+        val wk = listOf("D", "S", "T", "Q", "Q", "S", "S")
+        p.typeface = Typeface.DEFAULT
+        p.color = Color.GRAY
+        p.textSize = height * 0.05f
+        val dayRowY = headerH() + height * 0.06f
+        wk.forEachIndexed { i, d -> canvas.drawText(d, cellW() * i + cellW() / 2f, dayRowY, p) }
+
+        val first = cal.get(Calendar.DAY_OF_WEEK) - 1
+        val days = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val today = Calendar.getInstance()
+        val isThisMonth = today.get(Calendar.YEAR) == year && today.get(Calendar.MONTH) == month
+        val gridTop = headerH() + height * 0.09f
+        p.textSize = min(cellW(), cellH()) * 0.40f
+        for (d in 1..days) {
+            val idx = first + d - 1
+            val cx = cellW() * (idx % 7) + cellW() / 2f
+            val cy = gridTop + cellH() * (idx / 7) + cellH() / 2f
+            val r = min(cellW(), cellH()) * 0.42f
+            if (d == selected) {
+                p.color = accent
+                canvas.drawCircle(cx, cy, r, p)
+            } else if (isThisMonth && d == today.get(Calendar.DAY_OF_MONTH)) {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = r * 0.1f
+                p.color = accent
+                canvas.drawCircle(cx, cy, r, p)
+                p.style = Paint.Style.FILL
+            }
+            p.color = Color.WHITE
+            canvas.drawText(d.toString(), cx, cy + p.textSize * 0.30f, p)
+            marks[d]?.let { col ->
+                p.color = if (d == selected) Color.WHITE else (if (night) Palette.NIGHT_RED else col)
+                canvas.drawCircle(cx, cy + r * 0.72f, r * 0.11f, p)
+            }
+        }
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) return true
+        if (e.actionMasked != MotionEvent.ACTION_UP) return true
+        if (e.y < headerH()) {
+            onMonth?.invoke(if (e.x < width / 3f) -1 else if (e.x > width * 2f / 3f) 1 else 0)
+            return true
+        }
+        val gridTop = headerH() + height * 0.09f
+        val col = (e.x / cellW()).toInt().coerceIn(0, 6)
+        val row = ((e.y - gridTop) / cellH()).toInt()
+        if (row < 0) return true
+        val first = Calendar.getInstance().apply { set(year, month, 1) }.get(Calendar.DAY_OF_WEEK) - 1
+        val d = row * 7 + col - first + 1
+        val max = Calendar.getInstance().apply { set(year, month, 1) }.getActualMaximum(Calendar.DAY_OF_MONTH)
+        if (d in 1..max) onSelect?.invoke(d)
+        return true
+    }
+}
+
 class AgendaCard(context: Context) : LinearLayout(context) {
-    private val day = label(context, 15f, Color.rgb(255, 90, 79), bold = true)
-    private val num = label(context, 50f)
+    private val prefs = Prefs(context)
+    private val month = MonthView(context)
+    private val dayTitle = label(context, 13f, Color.rgb(255, 90, 79), bold = true)
     private val list = LinearLayout(context)
+    private var events: List<CalEvent> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() { load(); handler.postDelayed(this, 5 * 60 * 1000L) }
     }
 
     init {
-        orientation = VERTICAL
-        background = card(context)
-        val m = dp(context, 18)
-        setPadding(m, m, m, m)
-        num.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        orientation = HORIZONTAL
+        val now = Calendar.getInstance()
+        month.year = now.get(Calendar.YEAR)
+        month.month = now.get(Calendar.MONTH)
+        month.selected = now.get(Calendar.DAY_OF_MONTH)
+        month.background = card(context)
+        month.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8))
+        month.onSelect = { d -> month.selected = d; month.invalidate(); showDay() }
+        month.onMonth = { dir ->
+            if (dir != 0) {
+                val c = Calendar.getInstance().apply { set(month.year, month.month, 1); add(Calendar.MONTH, dir) }
+                month.year = c.get(Calendar.YEAR)
+                month.month = c.get(Calendar.MONTH)
+                month.selected = 1
+                load()
+            }
+        }
+        addView(month, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+
+        val right = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = card(context)
+            val m = dp(context, 16)
+            setPadding(m, m, m, m)
+        }
+        right.addView(dayTitle)
         list.orientation = VERTICAL
-        addView(day); addView(num)
-        val lp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        lp.topMargin = dp(context, 8)
-        addView(list, lp)
+        right.addView(android.widget.ScrollView(context).apply { addView(list) },
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val rlp = LayoutParams(0, LayoutParams.MATCH_PARENT, 1.1f)
+        rlp.marginStart = dp(context, 12)
+        addView(right, rlp)
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); handler.post(refresh) }
     override fun onDetachedFromWindow() { handler.removeCallbacks(refresh); super.onDetachedFromWindow() }
 
     private fun load() {
-        val cal = Calendar.getInstance()
-        day.text = SimpleDateFormat("EEEE", Locale("pt", "BR")).format(cal.time).uppercase(Locale("pt", "BR"))
-        num.text = cal.get(Calendar.DAY_OF_MONTH).toString()
-        list.removeAllViews()
         if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            list.addView(label(context, 14f, Color.GRAY).apply { text = "Permita o acesso à agenda nas configurações do app" })
+            events = emptyList()
+            month.marks = emptyMap()
+            month.invalidate()
+            dayTitle.text = "AGENDA"
+            list.removeAllViews()
+            list.addView(label(context, 14f, Color.GRAY).apply { text = "Permita o acesso à agenda nas configurações da Mesa" })
             return
         }
+        val y = month.year
+        val mo = month.month
+        Thread {
+            val evs = Calendars.monthEvents(context, y, mo, prefs.hiddenCalendars)
+            handler.post {
+                if (y != month.year || mo != month.month) return@post
+                events = evs
+                val marks = HashMap<Int, Int>()
+                for (e in evs) if (!marks.containsKey(e.day)) marks[e.day] = e.color
+                month.marks = marks
+                month.invalidate()
+                showDay()
+            }
+        }.start()
+    }
+
+    private fun showDay() {
+        val c = Calendar.getInstance().apply { set(month.year, month.month, month.selected) }
+        dayTitle.text = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(c.time).uppercase(Locale("pt", "BR"))
+        list.removeAllViews()
+        val fmt = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+        val day = events.filter { it.day == month.selected }
+        if (day.isEmpty()) {
+            list.addView(label(context, 15f, Color.GRAY).apply {
+                text = "Nada na agenda neste dia"
+                setPadding(0, dp(context, 10), 0, 0)
+            })
+            return
+        }
+        val night = isNightNow(prefs)
+        for (e in day) {
+            val row = LinearLayout(context)
+            row.addView(View(context).apply { setBackgroundColor(if (night) Palette.NIGHT_RED else e.color) },
+                LayoutParams(dp(context, 4), LayoutParams.MATCH_PARENT))
+            val col = LinearLayout(context).apply { orientation = VERTICAL; setPadding(dp(context, 9), 0, 0, 0) }
+            col.addView(label(context, 15f).apply { text = e.title; maxLines = 1 })
+            val time = if (e.allDay) "Dia todo" else fmt.format(e.begin) + " – " + fmt.format(e.end)
+            col.addView(label(context, 12.5f, Color.GRAY).apply { text = "$time · ${e.calName}"; maxLines = 1 })
+            row.addView(col)
+            val lp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(context, 10)
+            list.addView(row, lp)
+        }
+    }
+}
+
+/** Leitura das agendas sincronizadas no celular (Google, Samsung, Outlook...). */
+object Calendars {
+    class Cal(val id: Long, val name: String, val account: String, val color: Int)
+
+    fun list(ctx: Context): List<Cal> {
+        val out = mutableListOf<Cal>()
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return out
+        val proj = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.CALENDAR_COLOR
+        )
+        try {
+            ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    out.add(Cal(c.getLong(0), c.getString(1) ?: "Agenda", c.getString(2) ?: "", c.getInt(3) or 0xFF000000.toInt()))
+                }
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+
+    fun monthEvents(ctx: Context, year: Int, month: Int, hidden: String): List<CalEvent> {
+        val out = mutableListOf<CalEvent>()
+        val hiddenIds = hidden.split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
         val start = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val end = start + 24 * 3600 * 1000L
-        val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
-        ContentUris.appendId(builder, start)
-        ContentUris.appendId(builder, end)
+            clear(); set(year, month, 1, 0, 0, 0)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+        val b = CalendarContract.Instances.CONTENT_URI.buildUpon()
+        ContentUris.appendId(b, start.timeInMillis)
+        ContentUris.appendId(b, end.timeInMillis)
         val proj = arrayOf(
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
-            CalendarContract.Instances.DISPLAY_COLOR
+            CalendarContract.Instances.DISPLAY_COLOR,
+            CalendarContract.Instances.CALENDAR_ID,
+            CalendarContract.Instances.CALENDAR_DISPLAY_NAME
         )
-        val fmt = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
-        var count = 0
         try {
-            context.contentResolver.query(builder.build(), proj, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
-                while (c.moveToNext() && count < 3) {
-                    val endT = c.getLong(2)
-                    if (endT < System.currentTimeMillis()) continue
-                    val title = c.getString(0) ?: "(sem título)"
+            ctx.contentResolver.query(b.build(), proj, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getLong(5) in hiddenIds) continue
+                    val begin = c.getLong(1)
                     val allDay = c.getInt(3) == 1
-                    val color = c.getInt(4)
-                    val when_ = if (allDay) "Dia todo" else fmt.format(c.getLong(1)) + " – " + fmt.format(endT)
-                    list.addView(eventView(title, when_, if (color == 0) Color.rgb(127, 92, 255) else color or 0xFF000000.toInt()))
-                    count++
+                    // eventos de dia todo vêm em UTC: usa o dia em UTC para não cair no dia anterior
+                    val dc = if (allDay) Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")) else Calendar.getInstance()
+                    dc.timeInMillis = begin
+                    if (dc.get(Calendar.MONTH) != month) continue
+                    val color = c.getInt(4).let { if (it == 0) Color.rgb(127, 92, 255) else it or 0xFF000000.toInt() }
+                    out.add(CalEvent(c.getString(0) ?: "(sem título)", begin, c.getLong(2), allDay, color,
+                        c.getString(6) ?: "", dc.get(Calendar.DAY_OF_MONTH)))
                 }
             }
         } catch (e: Exception) { }
-        if (count == 0) list.addView(label(context, 15f, Color.GRAY).apply { text = "Nada mais na agenda hoje" })
-    }
-
-    private fun eventView(title: String, time: String, color: Int): View {
-        val row = LinearLayout(context)
-        val bar = View(context).apply { setBackgroundColor(color) }
-        row.addView(bar, LayoutParams(dp(context, 4), LayoutParams.MATCH_PARENT))
-        val col = LinearLayout(context).apply { orientation = VERTICAL; setPadding(dp(context, 8), 0, 0, 0) }
-        col.addView(label(context, 15f).apply { text = title; maxLines = 1 })
-        col.addView(label(context, 13f, Color.GRAY).apply { text = time })
-        row.addView(col)
-        val lp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        lp.topMargin = dp(context, 8)
-        row.layoutParams = lp
-        return row
+        return out
     }
 }
 
 // =====================================================================
-//  Música tocando agora (Spotify, YouTube Music...)
+//  Música tocando agora: player com as cores da capa
 // =====================================================================
 
-/** Serviço vazio: só existe para o Android liberar a leitura do que está tocando. */
-class MediaListener : NotificationListenerService()
+/** Botão redondo desenhado (tocar, pausar, anterior, próxima). */
+class IconButton(context: Context, var kind: Int, private val big: Boolean) : View(context) {
+    companion object { const val PREV = 0; const val PLAY = 1; const val PAUSE = 2; const val NEXT = 3 }
+    var dark = Color.rgb(34, 34, 40)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = min(w, h) / 2f
+        val ink: Int
+        if (big) {
+            p.color = Color.WHITE
+            canvas.drawCircle(cx, cy, r, p)
+            ink = dark
+        } else ink = Color.WHITE
+        p.color = ink
+        val s = r * (if (big) 0.42f else 0.55f)
+        val path = android.graphics.Path()
+        when (kind) {
+            PLAY -> {
+                path.moveTo(cx - s * 0.6f, cy - s); path.lineTo(cx + s, cy); path.lineTo(cx - s * 0.6f, cy + s); path.close()
+                canvas.drawPath(path, p)
+            }
+            PAUSE -> {
+                canvas.drawRoundRect(RectF(cx - s * 0.75f, cy - s, cx - s * 0.2f, cy + s), s * 0.12f, s * 0.12f, p)
+                canvas.drawRoundRect(RectF(cx + s * 0.2f, cy - s, cx + s * 0.75f, cy + s), s * 0.12f, s * 0.12f, p)
+            }
+            NEXT, PREV -> {
+                val d = if (kind == NEXT) 1f else -1f
+                path.moveTo(cx - d * s, cy - s * 0.8f); path.lineTo(cx, cy); path.lineTo(cx - d * s, cy + s * 0.8f); path.close()
+                path.moveTo(cx, cy - s * 0.8f); path.lineTo(cx + d * s, cy); path.lineTo(cx, cy + s * 0.8f); path.close()
+                canvas.drawPath(path, p)
+                val bx = cx + d * s
+                canvas.drawRect(RectF(minOf(bx, bx + d * s * 0.18f), cy - s * 0.8f, maxOf(bx, bx + d * s * 0.18f), cy + s * 0.8f), p)
+            }
+        }
+    }
+}
 
-class MusicCard(context: Context) : LinearLayout(context) {
+class MusicCard(context: Context) : FrameLayout(context) {
+    private val bg = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(58, 29, 92), Color.rgb(18, 48, 74)))
     private val art = ImageView(context)
-    private val app = label(context, 14f, Color.LTGRAY)
+    private val app = label(context, 13f, Color.argb(220, 255, 255, 255))
     private val title = label(context, 26f, bold = true)
-    private val artist = label(context, 18f, Color.LTGRAY)
-    private val progress = ProgressBarView(context)
-    private val playBtn = button("⏸")
+    private val artist = label(context, 16f, Color.argb(220, 255, 255, 255))
+    private val seek = android.widget.SeekBar(context)
+    private val elapsed = label(context, 12f, Color.argb(210, 255, 255, 255))
+    private val remain = label(context, 12f, Color.argb(210, 255, 255, 255))
+    private val play = IconButton(context, IconButton.PAUSE, true)
+    private val volume = android.widget.SeekBar(context)
     private var controller: MediaController? = null
+    private var dragging = false
     private val handler = Handler(Looper.getMainLooper())
     private val component = ComponentName(context, MediaListener::class.java)
     private val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+    private var artKey: Any? = null
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
         attach(list?.firstOrNull())
@@ -490,43 +739,96 @@ class MusicCard(context: Context) : LinearLayout(context) {
     }
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(58, 29, 92), Color.rgb(18, 48, 74))).apply { cornerRadius = dp(context, 26).toFloat() }
-        val m = dp(context, 22)
-        setPadding(m, m, m, m)
-        art.scaleType = ImageView.ScaleType.CENTER_CROP
-        art.background = card(context, Color.rgb(60, 60, 70))
-        art.clipToOutline = true
-        addView(art, LayoutParams(dp(context, 170), dp(context, 170)))
+        bg.cornerRadius = dp(context, 26).toFloat()
+        background = bg
+        clipToOutline = true
+        val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        val m = dp(context, 20)
+        row.setPadding(m, m, m, m)
 
-        val col = LinearLayout(context).apply { orientation = VERTICAL; setPadding(dp(context, 22), 0, 0, 0) }
-        col.addView(app); col.addView(title); col.addView(artist)
-        val plp = LayoutParams(LayoutParams.MATCH_PARENT, dp(context, 6))
-        plp.topMargin = dp(context, 16)
-        col.addView(progress, plp)
-        val btns = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        val prev = button("⏮")
-        val next = button("⏭")
+        art.scaleType = ImageView.ScaleType.CENTER_CROP
+        art.background = card(context, Color.argb(60, 255, 255, 255))
+        art.clipToOutline = true
+        art.elevation = dp(context, 10).toFloat()
+        row.addView(art, LinearLayout.LayoutParams(dp(context, 180), dp(context, 180)))
+
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(context, 22), 0, 0, 0) }
+        col.addView(app)
+        col.addView(title)
+        col.addView(artist)
+
+        styleSeek(seek)
+        seek.max = 1000
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val dur = duration()
+                    if (dur > 0) elapsed.text = fmt(dur * progress / 1000)
+                }
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) { dragging = true }
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {
+                dragging = false
+                val dur = duration()
+                if (dur > 0) controller?.transportControls?.seekTo(dur * seek.progress / 1000)
+            }
+        })
+        col.addView(seek, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(context, 14)
+        })
+        val times = FrameLayout(context)
+        times.addView(elapsed, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.START))
+        times.addView(remain, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.END))
+        times.setPadding(dp(context, 14), 0, dp(context, 14), 0)
+        col.addView(times)
+
+        val btns = LinearLayout(context).apply { gravity = Gravity.CENTER }
+        val prev = IconButton(context, IconButton.PREV, false)
+        val next = IconButton(context, IconButton.NEXT, false)
         prev.setOnClickListener { controller?.transportControls?.skipToPrevious() }
         next.setOnClickListener { controller?.transportControls?.skipToNext() }
-        playBtn.setOnClickListener {
+        play.setOnClickListener {
             val c = controller ?: return@setOnClickListener
             if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
             else c.transportControls.play()
         }
-        btns.addView(prev); btns.addView(playBtn); btns.addView(next)
-        val blp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-        blp.topMargin = dp(context, 10)
-        col.addView(btns, blp)
-        addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        btns.addView(prev, LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)))
+        btns.addView(play, LinearLayout.LayoutParams(dp(context, 64), dp(context, 64)).apply {
+            marginStart = dp(context, 30); marginEnd = dp(context, 30)
+        })
+        btns.addView(next, LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)))
+        col.addView(btns, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(context, 4)
+        })
+
+        val vol = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        vol.addView(label(context, 13f).apply { text = "🔈" })
+        styleSeek(volume)
+        volume.max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        volume.progress = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        volume.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) try { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, progress, 0) } catch (e: Exception) { }
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+        vol.addView(volume, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        vol.addView(label(context, 13f).apply { text = "🔊" })
+        col.addView(vol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(context, 6)
+        })
+
+        row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         title.text = "Nada tocando"
     }
 
-    private fun button(t: String): TextView = label(context, 34f).apply {
-        text = t
-        setPadding(dp(context, 14), dp(context, 4), dp(context, 14), dp(context, 4))
+    private fun styleSeek(sb: android.widget.SeekBar) {
+        val white = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        sb.progressTintList = white
+        sb.thumbTintList = white
+        sb.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(90, 255, 255, 255))
     }
 
     override fun onAttachedToWindow() {
@@ -536,7 +838,7 @@ class MusicCard(context: Context) : LinearLayout(context) {
             attach(msm.getActiveSessions(component).firstOrNull())
         } catch (e: SecurityException) {
             title.text = "Permita o acesso"
-            artist.text = "Ative \"StandBy - música\" no acesso às notificações (nas configurações do app)"
+            artist.text = "Ative \"Tempus - notificações\" no acesso às notificações (nas configurações da Mesa)"
         }
         handler.post(ticker)
     }
@@ -560,6 +862,14 @@ class MusicCard(context: Context) : LinearLayout(context) {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) { pkg }
 
+    private fun duration(): Long = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+
+    private fun fmt(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+        else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
     private fun update() {
         val c = controller
         if (c == null) {
@@ -570,38 +880,60 @@ class MusicCard(context: Context) : LinearLayout(context) {
             return
         }
         val md = c.metadata
-        app.text = appName(c.packageName) + " · tocando agora"
+        app.text = "● " + appName(c.packageName)
         title.text = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "—"
-        artist.text = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        val ar = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        val al = md?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        artist.text = listOf(ar, al).filter { it.isNotBlank() }.joinToString(" · ")
         val bmp: Bitmap? = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        art.setImageBitmap(bmp)
-        playBtn.text = if (c.playbackState?.state == PlaybackState.STATE_PLAYING) "⏸" else "▶"
+        if (bmp !== artKey) {
+            artKey = bmp
+            art.setImageBitmap(bmp)
+            applyArtColors(bmp)
+        }
+        play.kind = if (c.playbackState?.state == PlaybackState.STATE_PLAYING) IconButton.PAUSE else IconButton.PLAY
+        play.invalidate()
         updateProgress()
     }
 
+    /** Pinta o fundo com as cores da capa do álbum. */
+    private fun applyArtColors(bmp: Bitmap?) {
+        val night = isNightNow(Prefs(context))
+        if (bmp == null || night) {
+            val a = if (night) Color.rgb(40, 6, 8) else Color.rgb(58, 29, 92)
+            val b = if (night) Color.rgb(15, 2, 3) else Color.rgb(18, 48, 74)
+            bg.colors = intArrayOf(a, b)
+            play.dark = a
+            return
+        }
+        try {
+            val soft = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+            val small = Bitmap.createScaledBitmap(soft, 2, 2, true)
+            val a = Palette.darken(small.getPixel(0, 0), 0.55f)
+            val b = Palette.darken(small.getPixel(1, 1), 0.35f)
+            bg.colors = intArrayOf(a, b)
+            play.dark = Palette.darken(small.getPixel(0, 0), 0.4f)
+        } catch (e: Exception) { }
+    }
+
     private fun updateProgress() {
-        val c = controller ?: run { progress.value = 0f; return }
-        val dur = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        if (dragging) return
+        if (controller != null) {
+            val v = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            if (volume.progress != v) volume.progress = v
+        }
+        val c = controller ?: run { seek.progress = 0; elapsed.text = ""; remain.text = ""; return }
+        val dur = duration()
         val st = c.playbackState
-        if (dur <= 0L || st == null) { progress.value = 0f; return }
+        if (dur <= 0L || st == null) { seek.progress = 0; elapsed.text = ""; remain.text = ""; return }
         var pos = st.position
         if (st.state == PlaybackState.STATE_PLAYING) {
             pos += ((android.os.SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
         }
-        progress.value = (pos.toFloat() / dur).coerceIn(0f, 1f)
-    }
-}
-
-class ProgressBarView(context: Context) : View(context) {
-    var value = 0f
-        set(v) { field = v; invalidate() }
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    override fun onDraw(canvas: Canvas) {
-        val r = height / 2f
-        p.color = Color.argb(60, 255, 255, 255)
-        canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), r, r, p)
-        p.color = Color.WHITE
-        canvas.drawRoundRect(RectF(0f, 0f, width * value, height.toFloat()), r, r, p)
+        pos = pos.coerceIn(0L, dur)
+        seek.progress = (pos * 1000 / dur).toInt()
+        elapsed.text = fmt(pos)
+        remain.text = "-" + fmt(dur - pos)
     }
 }
 

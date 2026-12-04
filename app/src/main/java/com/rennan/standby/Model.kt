@@ -49,6 +49,33 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("showOnPower", true)
         set(v) { sp.edit().putBoolean("showOnPower", v).apply() }
 
+    /** Reabrir a Mesa quando o celular é bloqueado no carregador */
+    var returnOnLock: Boolean
+        get() = sp.getBoolean("returnOnLock", true)
+        set(v) { sp.edit().putBoolean("returnOnLock", v).apply() }
+    var showNotifs: Boolean
+        get() = sp.getBoolean("showNotifs", true)
+        set(v) { sp.edit().putBoolean("showNotifs", v).apply() }
+    var showTimer: Boolean
+        get() = sp.getBoolean("showTimer", true)
+        set(v) { sp.edit().putBoolean("showTimer", v).apply() }
+    var alarmButtons: Boolean
+        get() = sp.getBoolean("alarmButtons", true)
+        set(v) { sp.edit().putBoolean("alarmButtons", v).apply() }
+    var use12h: Boolean
+        get() = sp.getBoolean("use12h", false)
+        set(v) { sp.edit().putBoolean("use12h", v).apply() }
+    var rainbowPalette: Int
+        get() = sp.getInt("rainbowPalette", 0)
+        set(v) { sp.edit().putInt("rainbowPalette", v).apply() }
+    /** Agendas escondidas (ids separados por vírgula) */
+    var hiddenCalendars: String
+        get() = sp.getString("hiddenCalendars", "") ?: ""
+        set(v) { sp.edit().putString("hiddenCalendars", v).apply() }
+    var setupDone: Boolean
+        get() = sp.getBoolean("setupDone", false)
+        set(v) { sp.edit().putBoolean("setupDone", v).apply() }
+
     // ---- relógio ----
     var animate: Boolean
         get() = sp.getBoolean("animate", true)
@@ -111,7 +138,7 @@ class Prefs(ctx: Context) {
 }
 
 
-enum class Kind { SOLID, TRANSLUCENT, GLASS, ANALOG }
+enum class Kind { SOLID, TRANSLUCENT, GLASS, ANALOG, FLIP, RAINBOW }
 
 data class ClockStyle(
     val name: String,
@@ -139,7 +166,10 @@ object Styles {
             stretchY = 1.9f, tracking = -0.04f, twoTone = false),
         ClockStyle("Translúcida", "poppins_medium.ttf", null, Kind.TRANSLUCENT,
             stretchY = 1.3f, tracking = -0.03f, twoTone = false),
-        ClockStyle("Ponteiros", "inter_display_xb.otf", null, Kind.ANALOG, twoTone = false)
+        ClockStyle("Ponteiros", "inter_display_xb.otf", null, Kind.ANALOG, twoTone = false),
+        ClockStyle("Flip", "archivo_black.ttf", null, Kind.FLIP, twoTone = false),
+        ClockStyle("Arco-íris", "roboto.ttf", "'wght' 900", Kind.RAINBOW,
+            tracking = -0.12f, overlapCapable = true, roundStroke = true, twoTone = false)
     )
 
     fun get(i: Int): ClockStyle = all[i.coerceIn(0, all.size - 1)]
@@ -181,6 +211,15 @@ object Palette {
     val COUNT = COLORS.size + 2
     val GRADIENT_COLORS = intArrayOf(0xFFFF5FA2.toInt(), 0xFF7F5CFF.toInt(), 0xFF2FC7FF.toInt())
     val NIGHT_RED = 0xFFD8343A.toInt()
+
+    /** Paletas do estilo Arco-íris: 4 números + dois pontos */
+    val RAINBOW_NAMES = listOf("Pôr do sol", "Oceano", "Neon", "Pastel")
+    val RAINBOWS = listOf(
+        intArrayOf(0xFFE0464F.toInt(), 0xFFE8803A.toInt(), 0xFFD8C45A.toInt(), 0xFFB9D4A0.toInt(), 0xFFF2C94C.toInt()),
+        intArrayOf(0xFF1F6FD6.toInt(), 0xFF21A5C7.toInt(), 0xFF21C7A8.toInt(), 0xFF7FE0D0.toInt(), 0xFF9FD0FF.toInt()),
+        intArrayOf(0xFFFF2E9A.toInt(), 0xFFA43BFF.toInt(), 0xFF2FC7FF.toInt(), 0xFF39FF88.toInt(), 0xFFFFFFFF.toInt()),
+        intArrayOf(0xFFF7B2C4.toInt(), 0xFFC9B6F2.toInt(), 0xFFA8D8F0.toInt(), 0xFFBFE8C4.toInt(), 0xFFFFF3B0.toInt())
+    )
 
     fun colorOf(p: Prefs): Int = when (p.color) {
         CUSTOM -> p.customColor

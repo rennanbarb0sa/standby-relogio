@@ -52,6 +52,7 @@ class GlassBackground(context: Context) : View(context) {
 /** Tela inicial do Tempus: os módulos em cartões de vidro. */
 class HomeActivity : Activity() {
 
+    private lateinit var crashBox: FrameLayout
     private lateinit var updateBox: FrameLayout
     private lateinit var shizukuBox: FrameLayout
     private lateinit var footer: TextView
@@ -84,8 +85,10 @@ class HomeActivity : Activity() {
         head.addView(titles)
         col.addView(head)
 
+        crashBox = FrameLayout(this)
+        col.addView(crashBox, lp(dp(14)))
         updateBox = FrameLayout(this)
-        col.addView(updateBox, lp(dp(14)))
+        col.addView(updateBox, lp(dp(10)))
         shizukuBox = FrameLayout(this)
         col.addView(shizukuBox, lp(dp(10)))
 
@@ -124,12 +127,22 @@ class HomeActivity : Activity() {
         check.setPadding(0, dp(8), 0, dp(8))
         check.setOnClickListener { checkUpdate(manual = true) }
         col.addView(check)
+        val setup = text("Configuração inicial (permissões)", 14f, Color.rgb(170, 170, 170))
+        setup.gravity = Gravity.CENTER
+        setup.setPadding(0, dp(4), 0, dp(8))
+        setup.setOnClickListener { startActivity(Intent(this, SetupActivity::class.java)) }
+        col.addView(setup)
     }
 
     override fun onResume() {
         super.onResume()
         footer.text = "Tempus ${Updater.currentName(this)}"
+        buildCrashCard()
         buildShizukuBanner()
+        if (!Prefs(this).setupDone) {
+            Prefs(this).setupDone = true
+            startActivity(Intent(this, SetupActivity::class.java))
+        }
         if (System.currentTimeMillis() - lastCheck > 10 * 60 * 1000L) checkUpdate(manual = false)
     }
 
@@ -186,7 +199,10 @@ class HomeActivity : Activity() {
                     val f = Updater.download(this, info) { p ->
                         handler.post { status.text = "Baixando… ${(p * 100).toInt()}%" }
                     }
-                    handler.post { status.text = "Confirme em \"Atualizar\" na janela do Android" }
+                    val silent = Shz.granted()
+                    handler.post {
+                        status.text = if (silent) "Instalando sozinho (Shizuku ativo)…" else "Confirme em \"Atualizar\" na janela do Android"
+                    }
                     Updater.install(this, f)
                 } catch (e: Exception) {
                     handler.post {
@@ -201,6 +217,29 @@ class HomeActivity : Activity() {
         status.setPadding(0, dp(8), 0, 0)
         box.addView(status)
         updateBox.addView(box)
+    }
+
+    // ---------- relatório de erro ----------
+
+    private fun buildCrashCard() {
+        crashBox.removeAllViews()
+        val report = Crash.read(this) ?: return
+        val box = glassBox(Color.rgb(255, 122, 112))
+        box.addView(text("O TEMPUS FECHOU SOZINHO", 12f, Color.rgb(255, 154, 144), true))
+        box.addView(text("Encontrei um erro da última vez. Copie o relatório e cole no chat para eu corrigir.", 13.5f, Color.rgb(221, 221, 221)))
+        val copy = button("Copiar relatório")
+        copy.setOnClickListener {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Relatório do Tempus", report))
+            Toast.makeText(this, "Relatório copiado. Cole no chat.", Toast.LENGTH_LONG).show()
+        }
+        box.addView(copy, lp(dp(10)))
+        val ignore = text("Apagar relatório", 13.5f, Color.rgb(170, 170, 170))
+        ignore.gravity = Gravity.CENTER
+        ignore.setPadding(0, dp(10), 0, 0)
+        ignore.setOnClickListener { Crash.clear(this); buildCrashCard() }
+        box.addView(ignore)
+        crashBox.addView(box)
     }
 
     // ---------- aviso do Shizuku ----------

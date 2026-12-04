@@ -49,6 +49,24 @@ object Shz {
         try { Shizuku.requestPermission(REQ) } catch (e: Throwable) { }
     }
 
+    /** Roda um comando mandando um arquivo pela entrada (usado para instalar a atualização). */
+    fun execWithInput(cmd: String, input: java.io.File): Pair<Int, String> {
+        return try {
+            val m = Shizuku::class.java.getDeclaredMethod(
+                "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java
+            )
+            m.isAccessible = true
+            val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+            p.outputStream.use { os -> input.inputStream().use { it.copyTo(os) } }
+            val out = p.inputStream.bufferedReader().readText()
+            val err = p.errorStream.bufferedReader().readText()
+            val code = p.waitFor()
+            code to (out + err).trim()
+        } catch (e: Throwable) {
+            -1 to (e.message ?: e.toString())
+        }
+    }
+
     /** Roda um comando com a permissão do ADB. Retorna (código de saída, texto). */
     fun exec(cmd: String): Pair<Int, String> {
         return try {
@@ -131,6 +149,12 @@ class OptimizeActivity : Activity() {
     private lateinit var chipRow: LinearLayout
     private lateinit var list: LinearLayout
     private lateinit var animRow: LinearLayout
+    private lateinit var search: android.widget.EditText
+    private lateinit var undoBar: LinearLayout
+    private lateinit var undoText: TextView
+    private var items: List<Item> = emptyList()
+    private var undoAction: (() -> Unit)? = null
+    private val hideUndo = Runnable { undoBar.visibility = View.GONE }
     private val handler = Handler(Looper.getMainLooper())
     private var filter = 0
     /** Evita que mudar uma chave pelo código dispare a ação de novo. */
@@ -163,6 +187,25 @@ class OptimizeActivity : Activity() {
             setPadding(dp(18), dp(30), dp(18), dp(40))
         }
         root.addView(ScrollView(this).apply { addView(col) })
+        undoBar = LinearLayout(this).apply {
+            visibility = View.GONE
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply { setColor(Color.rgb(42, 42, 48)); cornerRadius = dp(14).toFloat() }
+        }
+        undoText = text("", 14f, Color.WHITE)
+        undoBar.addView(undoText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        undoBar.addView(text("DESFAZER", 14f, Color.rgb(201, 167, 255), true).apply {
+            setPadding(dp(12), dp(4), 0, dp(4))
+            setOnClickListener {
+                undoBar.visibility = View.GONE
+                undoAction?.invoke()
+                undoAction = null
+            }
+        })
+        root.addView(undoBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            setMargins(dp(14), 0, dp(14), dp(20))
+        })
         setContentView(root)
 
         col.addView(text("Otimizar", 28f, Color.WHITE, true))
@@ -204,6 +247,24 @@ class OptimizeActivity : Activity() {
 
         col.addView(text("Apps do sistema", 17f, Color.WHITE, true).apply { setPadding(0, dp(22), 0, dp(6)) })
         col.addView(text("● Seguro   ● Cuidado (explica o que para)   🔒 Não mexer", 13f, Color.rgb(160, 160, 160)))
+        search = android.widget.EditText(this).apply {
+            hint = "🔍 Buscar app…"
+            setHintTextColor(Color.rgb(150, 150, 150))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isSingleLine = true
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(20, 255, 255, 255)); cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.argb(42, 255, 255, 255))
+            }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { render() }
+            })
+        }
+        col.addView(search, lp(dp(8)))
         chipRow = LinearLayout(this)
         col.addView(hscroll(chipRow), lp(dp(8)))
         list = LinearLayout(this).apply {
@@ -348,14 +409,34 @@ class OptimizeActivity : Activity() {
                 .toList()
             handler.post {
                 if (f != filter) return@post
-                list.removeAllViews()
-                if (items.isEmpty()) {
-                    list.addView(text("Nenhum app nesta categoria", 14f, Color.GRAY).apply { setPadding(dp(14), dp(14), dp(14), dp(14)) })
-                }
-                items.forEach { list.addView(row(it)) }
+                this.items = items
+                render()
                 updateSummary()
             }
         }.start()
+    }
+
+    /** Mostra a lista aplicando a busca. */
+    private fun render() {
+        list.removeAllViews()
+        val q = search.text?.toString()?.trim()?.lowercase() ?: ""
+        val shown = if (q.isEmpty()) items else items.filter {
+            it.label.lowercase().contains(q) || it.ai.packageName.lowercase().contains(q)
+        }
+        if (shown.isEmpty()) {
+            list.addView(text(if (q.isEmpty()) "Nenhum app nesta categoria" else "Nenhum app encontrado", 14f, Color.GRAY).apply {
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+            })
+        }
+        shown.forEach { list.addView(row(it)) }
+    }
+
+    private fun showUndo(msg: String, action: () -> Unit) {
+        undoText.text = msg
+        undoAction = action
+        undoBar.visibility = View.VISIBLE
+        handler.removeCallbacks(hideUndo)
+        handler.postDelayed(hideUndo, 6000L)
     }
 
     private fun row(it: Item): View {
@@ -384,8 +465,13 @@ class OptimizeActivity : Activity() {
             sw.setOnCheckedChangeListener { v, on ->
                 if (muting) return@setOnCheckedChangeListener
                 if (!Shz.granted()) { revert(v, !on); needShizuku(); return@setOnCheckedChangeListener }
-                setEnabled(it.ai.packageName, on) { ok ->
+                val pkg = it.ai.packageName
+                val name = it.label
+                setEnabled(pkg, on) { ok ->
                     if (!ok) revert(v, !on)
+                    else showUndo("$name ${if (on) "reativado" else "desativado"}") {
+                        setEnabled(pkg, !on) { ok2 -> if (ok2) revert(v, !on) }
+                    }
                 }
             }
             r.addView(sw)

@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var colorRow: LinearLayout
     private lateinit var themeRow: LinearLayout
     private lateinit var nightRow: LinearLayout
+    private lateinit var rainbowRow: LinearLayout
+    private lateinit var calBox: LinearLayout
     private lateinit var status: TextView
     private lateinit var permBox: LinearLayout
     private lateinit var photoInfo: TextView
@@ -100,6 +102,10 @@ class MainActivity : Activity() {
             refresh()
         })
 
+        root.addView(section("Paleta do estilo 11 · Arco-íris"))
+        rainbowRow = LinearLayout(this)
+        root.addView(hscroll(rainbowRow))
+
         root.addView(section("Temas favoritos"))
         root.addView(note("Toque para usar · segure para apagar"))
         themeRow = LinearLayout(this)
@@ -107,6 +113,7 @@ class MainActivity : Activity() {
 
         // ---------- relógio ----------
         root.addView(header("Relógio"))
+        root.addView(toggle("Formato 12h (AM/PM)", prefs.use12h) { prefs.use12h = it })
         root.addView(toggle("Mostrar segundos", prefs.showSeconds) { prefs.showSeconds = it })
         root.addView(toggle("Mostrar data", prefs.showDate) { prefs.showDate = it })
         root.addView(toggle("Mostrar próximo alarme", prefs.showAlarm) { prefs.showAlarm = it })
@@ -133,16 +140,19 @@ class MainActivity : Activity() {
         root.addView(header("Telas extras"))
         root.addView(note("Deslize o dedo para o lado no relógio para trocar de tela"))
         root.addView(toggle("Clima de Macapá", prefs.pageWeather) { prefs.pageWeather = it })
-        root.addView(toggle("Agenda do dia", prefs.pageAgenda) {
+        root.addView(toggle("Agenda (mês completo)", prefs.pageAgenda) {
             prefs.pageAgenda = it
             if (it && checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CAL)
             }
+            buildCalendars()
         })
+        calBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        root.addView(calBox)
         root.addView(toggle("Música tocando agora", prefs.pageMusic) {
             prefs.pageMusic = it
             if (it && !musicAllowed()) {
-                Toast.makeText(this, "Ative \"Tempus - música\" na lista e volte para o app", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Ative \"Tempus - notificações\" na lista e volte para o app", Toast.LENGTH_LONG).show()
                 open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
             updateStatus()
@@ -170,6 +180,22 @@ class MainActivity : Activity() {
         })
         root.addView(toggle("Também com a tela bloqueada", prefs.showLocked) { prefs.showLocked = it })
         root.addView(toggle("Mostrar ao apertar o botão lateral (carregando)", prefs.showOnPower) { prefs.showOnPower = it })
+        root.addView(toggle("Voltar para a Mesa ao bloquear (carregando)", prefs.returnOnLock) { prefs.returnOnLock = it })
+
+        root.addView(section("Na Mesa"))
+        root.addView(note("Usam o acesso às notificações (\"Tempus - notificações\")."))
+        root.addView(toggle("Mostrar notificações por cima do relógio", prefs.showNotifs) {
+            prefs.showNotifs = it
+            if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
+        root.addView(toggle("Mostrar timer e cronômetro do app Relógio", prefs.showTimer) {
+            prefs.showTimer = it
+            if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
+        root.addView(toggle("Botões grandes quando o alarme tocar", prefs.alarmButtons) {
+            prefs.alarmButtons = it
+            if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
         root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))
         root.addView(toggle("Só com o celular deitado na horizontal", prefs.ruleLandscape) { prefs.ruleLandscape = it })
@@ -197,13 +223,13 @@ class MainActivity : Activity() {
         }, lp(dp(14)))
         root.addView(note("Gestos no relógio: deslize para cima para desbloquear, para o lado para trocar de tela, toque duplo troca a cor, segure para sair."))
 
-        buildStyles(); buildColors(); buildThemes(); buildNight(); updateInfos()
+        buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos()
     }
 
     override fun onResume() {
         super.onResume()
         if (::styleRow.isInitialized) {
-            buildStyles(); buildColors(); buildThemes(); buildNight(); updateInfos(); updateStatus()
+            buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos(); updateStatus()
             refresh()
             if (prefs.autoOpen) ChargeService.start(this)
         }
@@ -228,7 +254,8 @@ class MainActivity : Activity() {
         lines.add(if (prefs.autoOpen) "✅ Abrir ao carregar: ligado" else "⚪ Abrir ao carregar: desligado")
         lines.add(if (overlay) "✅ Aparecer sobre outros apps: permitido" else "⚠️ Falta permitir \"Aparecer sobre outros apps\"")
         lines.add(if (battery) "✅ Bateria: não otimizado" else "⚠️ Bateria: otimizado (a Samsung pode fechar o Tempus)")
-        if (prefs.pageMusic) lines.add(if (musicAllowed()) "✅ Música: acesso liberado" else "⚠️ Música: falta liberar o acesso às notificações")
+        if (prefs.pageMusic || prefs.showNotifs || prefs.showTimer || prefs.alarmButtons)
+            lines.add(if (musicAllowed()) "✅ Acesso às notificações: liberado" else "⚠️ Falta liberar o acesso às notificações (\"Tempus - notificações\")")
         status.text = lines.joinToString("\n")
     }
 
@@ -351,6 +378,47 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Tema salvo", Toast.LENGTH_SHORT).show()
             })
         }
+    }
+
+    private fun buildRainbow() {
+        rainbowRow.removeAllViews()
+        Palette.RAINBOW_NAMES.forEachIndexed { i, name ->
+            val t = chipView(name, prefs.rainbowPalette == i) {
+                prefs.rainbowPalette = i
+                if (Styles.get(prefs.style).kind != Kind.RAINBOW) prefs.style = 10
+                buildRainbow(); buildStyles(); refresh()
+            }
+            rainbowRow.addView(t)
+        }
+    }
+
+    /** Lista as agendas do celular para escolher quais aparecem. */
+    private fun buildCalendars() {
+        calBox.removeAllViews()
+        if (!prefs.pageAgenda) return
+        if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            calBox.addView(note("Permita o acesso à agenda para escolher quais aparecem."))
+            return
+        }
+        val cals = Calendars.list(this)
+        if (cals.isEmpty()) {
+            calBox.addView(note("Nenhuma agenda sincronizada no celular. Ative a sincronização da agenda na sua conta Google/Samsung."))
+            return
+        }
+        calBox.addView(note("Agendas que aparecem:"))
+        val hidden = prefs.hiddenCalendars.split(",").mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
+        for (c in cals) {
+            val label = if (c.account.isNotBlank() && c.account != c.name) "${c.name} · ${c.account}" else c.name
+            calBox.addView(toggle(label, c.id !in hidden) { on ->
+                if (on) hidden.remove(c.id) else hidden.add(c.id)
+                prefs.hiddenCalendars = hidden.joinToString(",")
+            })
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAL) buildCalendars()
     }
 
     private fun buildNight() {

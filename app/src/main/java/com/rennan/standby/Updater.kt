@@ -111,6 +111,11 @@ object Updater {
 
     /** Entrega o APK ao instalador do Android (ele mostra "Atualizar"). */
     fun install(ctx: Context, apk: File) {
+        // Com o Shizuku ativo, instala direto, sem a janela de confirmação
+        if (Shz.granted()) {
+            val (code, out) = Shz.execWithInput("pm install -r -S ${apk.length()}", apk)
+            if (code == 0 && out.contains("Success")) return
+        }
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(ctx.packageName)
