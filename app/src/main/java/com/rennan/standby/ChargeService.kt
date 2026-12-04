@@ -145,7 +145,7 @@ class ChargeService : Service(), SensorEventListener {
         val acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (acc == null) { tryOpen(); return }
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "StandBy:horizontal").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tempus:horizontal").apply {
             setReferenceCounted(false)
             acquire(8 * 60 * 60 * 1000L)
         }
@@ -185,7 +185,7 @@ class ChargeService : Service(), SensorEventListener {
     private fun startAsForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "StandBy ativo", NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CHANNEL, "Tempus ativo", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Necessária para abrir o relógio ao conectar o carregador"
                 setShowBadge(false)
             }
@@ -196,7 +196,7 @@ class ChargeService : Service(), SensorEventListener {
         )
         val n: Notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
-            .setContentTitle("StandBy ativo")
+            .setContentTitle("Tempus ativo")
             .setContentText("O relógio abre quando o carregador for conectado")
             .setContentIntent(open)
             .setOngoing(true)

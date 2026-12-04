@@ -11,8 +11,8 @@ android {
         applicationId = "com.rennan.standby"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "4").toInt()
+        versionName = "3.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
     }
 
     // Chave de depuração fixa: assim cada APK novo instala por cima do anterior.
@@ -42,4 +42,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    // Shizuku: permissão do ADB sem root (módulo Otimizar)
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

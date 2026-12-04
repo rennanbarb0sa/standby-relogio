@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
 
-        root.addView(text("StandBy", 30f, Color.WHITE))
+        root.addView(text("Mesa", 30f, Color.WHITE))
         root.addView(text("Relógio grande para quando o celular estiver carregando.", 15f, muted))
 
         clockPreview = ClockView(this)
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         root.addView(toggle("Música tocando agora", prefs.pageMusic) {
             prefs.pageMusic = it
             if (it && !musicAllowed()) {
-                Toast.makeText(this, "Ative \"StandBy\" na lista e volte para o app", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Ative \"Tempus - música\" na lista e volte para o app", Toast.LENGTH_LONG).show()
                 open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
             updateStatus()
@@ -187,7 +187,7 @@ class MainActivity : Activity() {
         permBox.addView(button("Permitir \"Aparecer sobre outros apps\"", true) {
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }, lp(dp(10)))
-        permBox.addView(button("Bateria: não otimizar o StandBy", false) {
+        permBox.addView(button("Bateria: não otimizar o Tempus", false) {
             open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }, lp(dp(8)))
         root.addView(permBox, lp(dp(14)))
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
         val lines = mutableListOf<String>()
         lines.add(if (prefs.autoOpen) "✅ Abrir ao carregar: ligado" else "⚪ Abrir ao carregar: desligado")
         lines.add(if (overlay) "✅ Aparecer sobre outros apps: permitido" else "⚠️ Falta permitir \"Aparecer sobre outros apps\"")
-        lines.add(if (battery) "✅ Bateria: não otimizado" else "⚠️ Bateria: otimizado (a Samsung pode fechar o app)")
+        lines.add(if (battery) "✅ Bateria: não otimizado" else "⚠️ Bateria: otimizado (a Samsung pode fechar o Tempus)")
         if (prefs.pageMusic) lines.add(if (musicAllowed()) "✅ Música: acesso liberado" else "⚠️ Música: falta liberar o acesso às notificações")
         status.text = lines.joinToString("\n")
     }

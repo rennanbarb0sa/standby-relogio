@@ -38,17 +38,17 @@ jobs:
           files: build.log
 
       - name: Renomear APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk StandBy.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Tempus.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: StandBy-apk
-          path: StandBy.apk
+          name: Tempus-apk
+          path: Tempus.apk
 
       - name: Publicar versão para baixar no celular
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.${{ github.run_number }}
-          name: StandBy v2.1.${{ github.run_number }}
-          body: "Toque em StandBy.apk abaixo para baixar e instalar no celular."
-          files: StandBy.apk
+          tag_name: v3.0.${{ github.run_number }}
+          name: Tempus 3.0.${{ github.run_number }}
+          body: ${{ toJSON(github.event.head_commit.message) }}
+          files: Tempus.apk

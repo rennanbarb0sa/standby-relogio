@@ -1,4 +1,13 @@
-# StandBy — relógio para Android
+# Tempus — personalização para Android
+
+App de personalização com módulos. O antigo StandBy virou o módulo **Mesa**.
+
+## Versão 3.0
+- Novo nome: Tempus, com tela inicial de módulos
+- Módulo Otimizar: desativar e reativar apps do sistema (precisa do Shizuku)
+- Atualização dentro do app (baixa a última versão daqui do GitHub)
+
+# Módulo Mesa (relógio)
 
 Relógio grande no estilo StandBy do iPhone para celulares Android (feito para o Galaxy S24 Ultra).
 
