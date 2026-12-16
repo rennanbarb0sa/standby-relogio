@@ -9,8 +9,12 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Uma notificação comum para mostrar por cima do relógio. */
-class NotiInfo(val pkg: String, val app: String, val title: String, val text: String, val icon: Drawable?)
+/** Uma notificação comum para mostrar por cima do relógio. mode: 0 ícone, 1 nome, 2 completo */
+class NotiInfo(val pkg: String, val app: String, val title: String, val text: String, val icon: Drawable?, val mode: Int)
+
+/** Ligação chegando, com os botões do próprio app de telefone. */
+class CallInfo(val key: String, val name: String, val detail: String, val photo: android.graphics.Bitmap?,
+               val answer: PendingIntent?, val decline: PendingIntent?)
 
 /** Timer ou cronômetro rodando no app Relógio. */
 class TimerInfo(val key: String, val base: Long, val countDown: Boolean, val label: String)
@@ -24,16 +28,19 @@ object NotiBus {
         fun onNoti(n: NotiInfo)
         fun onTimer(t: TimerInfo?)
         fun onAlarm(a: AlarmInfo?)
+        fun onCall(c: CallInfo?)
     }
 
     val listeners = CopyOnWriteArrayList<Listener>()
     @Volatile var timer: TimerInfo? = null
     @Volatile var alarm: AlarmInfo? = null
+    @Volatile var call: CallInfo? = null
     private val main = Handler(Looper.getMainLooper())
 
     fun post(n: NotiInfo) = main.post { listeners.forEach { it.onNoti(n) } }
     fun publishTimer(t: TimerInfo?) { timer = t; main.post { listeners.forEach { it.onTimer(t) } } }
     fun publishAlarm(a: AlarmInfo?) { alarm = a; main.post { listeners.forEach { it.onAlarm(a) } } }
+    fun publishCall(c: CallInfo?) { call = c; main.post { listeners.forEach { it.onCall(c) } } }
 }
 
 /**
@@ -67,6 +74,43 @@ class MediaListener : NotificationListenerService() {
         val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
         val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+
+        // ---------- ligação chegando ----------
+        if (n.category == Notification.CATEGORY_CALL) {
+            if (!posted) {
+                if (NotiBus.call?.key == sbn.key) NotiBus.publishCall(null)
+                return
+            }
+            val acts = n.actions ?: emptyArray()
+            // só a tela de "tocando" tem 2 ou mais botões (atender/recusar); durante a chamada some
+            val answer = acts.firstOrNull { a ->
+                val t = a.title?.toString()?.lowercase() ?: ""
+                listOf("atender", "answer", "aceitar").any { t.contains(it) }
+            }
+            val decline = acts.firstOrNull { a ->
+                val t = a.title?.toString()?.lowercase() ?: ""
+                listOf("recusar", "rejeitar", "decline", "reject", "desligar").any { t.contains(it) }
+            }
+            if (answer == null) {
+                if (NotiBus.call?.key == sbn.key) NotiBus.publishCall(null)
+                return
+            }
+            val photo = try {
+                n.getLargeIcon()?.loadDrawable(this)?.let { d ->
+                    val bmp = android.graphics.Bitmap.createBitmap(
+                        d.intrinsicWidth.coerceAtLeast(1).coerceAtMost(512),
+                        d.intrinsicHeight.coerceAtLeast(1).coerceAtMost(512),
+                        android.graphics.Bitmap.Config.ARGB_8888)
+                    val c = android.graphics.Canvas(bmp)
+                    d.setBounds(0, 0, c.width, c.height)
+                    d.draw(c)
+                    bmp
+                }
+            } catch (e: Exception) { null }
+            NotiBus.publishCall(CallInfo(sbn.key, title.ifBlank { text.ifBlank { "Chamada" } },
+                if (title.isNotBlank() && text.isNotBlank()) text else "Celular", photo, answer.actionIntent, decline?.actionIntent))
+            return
+        }
 
         if (pkg in clockApps) {
             val isAlarm = n.category == Notification.CATEGORY_ALARM && (n.actions?.size ?: 0) >= 1
@@ -108,11 +152,28 @@ class MediaListener : NotificationListenerService() {
         if (n.category == Notification.CATEGORY_TRANSPORT || n.category == Notification.CATEGORY_PROGRESS ||
             n.category == Notification.CATEGORY_SERVICE || n.category == Notification.CATEGORY_SYSTEM) return
         if (title.isBlank() && text.isBlank()) return
-        if (!Prefs(this).showNotifs) return
+        val prefs = Prefs(this)
+        if (!prefs.showNotifs) return
+        rememberApp(prefs, pkg)
+        val mode = prefs.appNotifMode(pkg)
+        if (mode < 0) return
+        if (prefs.notifQuietNight) {
+            val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            if (h >= 22 || h < 6) return
+        }
         val app = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
         } catch (e: Exception) { pkg }
         val icon = try { packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null }
-        NotiBus.post(NotiInfo(pkg, app, title, text, icon))
+        NotiBus.post(NotiInfo(pkg, app, title, text, icon, mode))
+    }
+
+    /** Guarda os últimos apps que mandaram notificação, para aparecerem nos ajustes. */
+    private fun rememberApp(p: Prefs, pkg: String) {
+        val list = p.notifSeen.split(",").filter { it.isNotBlank() }.toMutableList()
+        if (list.firstOrNull() == pkg) return
+        list.remove(pkg)
+        list.add(0, pkg)
+        p.notifSeen = list.take(40).joinToString(",")
     }
 }

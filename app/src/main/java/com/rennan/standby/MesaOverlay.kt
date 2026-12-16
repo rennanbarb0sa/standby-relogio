@@ -42,6 +42,15 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
     private val alarmTime = TextView(ctx)
     private val alarmTitle = TextView(ctx)
     private var alarm: AlarmInfo? = null
+    private var lastNotiPkg = ""
+    private var notiCount = 0
+    private val callView = FrameLayout(ctx)
+    private val callBg = ImageView(ctx)
+    private val callPhoto = ImageView(ctx)
+    private val callInitial = TextView(ctx)
+    private val callName = TextView(ctx)
+    private val callDetail = TextView(ctx)
+    private var call: CallInfo? = null
 
     private val hideControls = Runnable { fade(controls, false) }
     private val hideBanner = Runnable { fade(banner, false) }
@@ -135,12 +144,127 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
             setMargins(dp(28), 0, dp(28), dp(26))
         })
         root.addView(alarmView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        buildCallView(root)
+    }
+
+    /** Tela de chamada: painel de vidro, foto grande, nome ao lado. */
+    private fun buildCallView(root: FrameLayout) {
+        callView.visibility = View.GONE
+        callView.isClickable = true
+        callView.setBackgroundColor(Color.rgb(10, 14, 26))
+        callBg.scaleType = ImageView.ScaleType.CENTER_CROP
+        callBg.alpha = 0.55f
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            callBg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(90f, 90f, android.graphics.Shader.TileMode.CLAMP))
+        }
+        callView.addView(callBg, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val panel = FrameLayout(ctx)
+        panel.background = GradientDrawable().apply {
+            setColor(Color.argb(46, 255, 255, 255))
+            cornerRadius = dp(34).toFloat()
+            setStroke(dp(1), Color.argb(70, 255, 255, 255))
+        }
+        callView.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(26), dp(22), dp(26), dp(22))
+        })
+
+        // foto redonda com borda de vidro
+        val ring = FrameLayout(ctx)
+        ring.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(40, 255, 255, 255))
+            setStroke(dp(3), Color.argb(110, 200, 220, 230))
+        }
+        ring.setPadding(dp(9), dp(9), dp(9), dp(9))
+        val photoBox = FrameLayout(ctx)
+        photoBox.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(127, 92, 255)) }
+        photoBox.clipToOutline = true
+        callPhoto.scaleType = ImageView.ScaleType.CENTER_CROP
+        photoBox.addView(callPhoto, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        callInitial.setTextColor(Color.WHITE)
+        callInitial.textSize = 64f
+        callInitial.typeface = Typeface.DEFAULT_BOLD
+        callInitial.gravity = Gravity.CENTER
+        photoBox.addView(callInitial, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        ring.addView(photoBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        panel.addView(ring, FrameLayout.LayoutParams(dp(210), dp(210), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            marginStart = dp(46)
+        })
+
+        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(ctx).apply {
+            text = "Chamada recebida"; textSize = 20f; setTextColor(Color.argb(200, 230, 230, 235))
+        })
+        callName.setTextColor(Color.WHITE); callName.textSize = 54f; callName.typeface = Typeface.DEFAULT_BOLD
+        callName.maxLines = 1; callName.ellipsize = android.text.TextUtils.TruncateAt.END
+        texts.addView(callName)
+        callDetail.setTextColor(Color.argb(190, 230, 230, 235)); callDetail.textSize = 20f
+        texts.addView(callDetail)
+        panel.addView(texts, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            marginStart = dp(290); marginEnd = dp(24); topMargin = dp(64)
+        })
+
+        val btns = LinearLayout(ctx)
+        btns.addView(CallButton(ctx, false).apply { setOnClickListener { decline() } }, LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(26) })
+        btns.addView(CallButton(ctx, true).apply { setOnClickListener { answer() } }, LinearLayout.LayoutParams(dp(84), dp(84)))
+        panel.addView(btns, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply {
+            marginEnd = dp(34); bottomMargin = dp(30)
+        })
+        root.addView(callView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onCall(c: CallInfo?) {
+        call = c
+        if (c == null || !prefs.showCalls) {
+            callView.visibility = View.GONE
+            return
+        }
+        callName.text = c.name
+        callDetail.text = c.detail
+        if (c.photo != null) {
+            callPhoto.setImageBitmap(c.photo)
+            callBg.setImageBitmap(c.photo)
+            callInitial.text = ""
+        } else {
+            callPhoto.setImageDrawable(null)
+            callBg.setImageDrawable(null)
+            callInitial.text = c.name.trim().take(1).uppercase()
+        }
+        fade(controls, false)
+        callView.alpha = 1f
+        callView.visibility = View.VISIBLE
+    }
+
+    private fun answer() {
+        val c = call ?: return
+        var ok = false
+        try { c.answer?.send(); ok = c.answer != null } catch (e: Exception) { }
+        if (!ok && android.os.Build.VERSION.SDK_INT >= 26 &&
+            act.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try { (act.getSystemService(android.content.Context.TELECOM_SERVICE) as android.telecom.TelecomManager).acceptRingingCall() } catch (e: Exception) { }
+        }
+        callView.visibility = View.GONE
+        NotiBus.call = null
+    }
+
+    private fun decline() {
+        val c = call ?: return
+        var ok = false
+        try { c.decline?.send(); ok = c.decline != null } catch (e: Exception) { }
+        if (!ok && android.os.Build.VERSION.SDK_INT >= 28 &&
+            act.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try { (act.getSystemService(android.content.Context.TELECOM_SERVICE) as android.telecom.TelecomManager).endCall() } catch (e: Exception) { }
+        }
+        callView.visibility = View.GONE
+        NotiBus.call = null
     }
 
     fun start() {
         NotiBus.listeners.add(this)
         onTimer(NotiBus.timer)
         onAlarm(NotiBus.alarm)
+        onCall(NotiBus.call)
         handler.post(tick)
     }
 
@@ -168,14 +292,35 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
     // ---------- avisos ----------
 
     override fun onNoti(n: NotiInfo) {
-        if (!prefs.showNotifs || alarmView.visibility == View.VISIBLE) return
+        if (!prefs.showNotifs || alarmView.visibility == View.VISIBLE || callView.visibility == View.VISIBLE) return
+        val visible = banner.visibility == View.VISIBLE
+        notiCount = if (prefs.notifGroup && visible && n.pkg == lastNotiPkg) notiCount + 1 else 1
+        lastNotiPkg = n.pkg
         bannerIcon.setImageDrawable(n.icon)
-        bannerTitle.text = if (n.title.isNotBlank()) "${n.title} · ${n.app}" else n.app
-        bannerText.text = n.text
-        banner.alpha = if (isNightNow(prefs)) 0.45f else 1f
-        fade(banner, true, if (isNightNow(prefs)) 0.45f else 1f)
+        when (n.mode) {
+            0 -> {
+                bannerTitle.text = if (notiCount > 1) "$notiCount" else ""
+                bannerTitle.visibility = if (notiCount > 1) View.VISIBLE else View.GONE
+                bannerText.visibility = View.GONE
+            }
+            1 -> {
+                bannerTitle.visibility = View.VISIBLE
+                bannerTitle.text = if (notiCount > 1) "${n.app} · $notiCount mensagens" else n.app
+                bannerText.visibility = if (n.title.isNotBlank() && notiCount == 1) View.VISIBLE else View.GONE
+                bannerText.text = n.title
+            }
+            else -> {
+                bannerTitle.visibility = View.VISIBLE
+                bannerText.visibility = View.VISIBLE
+                bannerTitle.text = (if (n.title.isNotBlank()) "${n.title} · ${n.app}" else n.app) +
+                    (if (notiCount > 1) "  (+${notiCount - 1})" else "")
+                bannerText.text = n.text
+            }
+        }
+        val a = if (isNightNow(prefs)) 0.45f else 1f
+        fade(banner, true, a)
         handler.removeCallbacks(hideBanner)
-        handler.postDelayed(hideBanner, 6000L)
+        handler.postDelayed(hideBanner, if (n.mode == 0) 4000L else 6000L)
     }
 
     override fun onTimer(t: TimerInfo?) { updateTimer() }
@@ -256,5 +401,32 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply { setColor(color); cornerRadius = dp(24).toFloat() }
         setOnClickListener { onClick() }
+    }
+}
+
+/** Botão redondo de atender (verde) ou recusar (vermelho), com o telefone desenhado. */
+class CallButton(context: android.content.Context, private val accept: Boolean) : View(context) {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = minOf(w, h) / 2f
+        p.style = android.graphics.Paint.Style.FILL
+        p.color = if (accept) Color.rgb(52, 199, 89) else Color.rgb(239, 68, 58)
+        canvas.drawCircle(w / 2f, h / 2f, r, p)
+        p.color = Color.argb(60, 255, 255, 255)
+        p.style = android.graphics.Paint.Style.STROKE
+        p.strokeWidth = r * 0.05f
+        canvas.drawCircle(w / 2f, h / 2f, r * 0.97f, p)
+        // fone: arco grosso com pontas arredondadas
+        p.color = Color.WHITE
+        p.strokeWidth = r * 0.2f
+        p.strokeCap = android.graphics.Paint.Cap.ROUND
+        canvas.save()
+        canvas.rotate(if (accept) -45f else 180f, w / 2f, h / 2f)
+        val s = r * 0.42f
+        val oval = android.graphics.RectF(w / 2f - s, h / 2f - s * 0.6f, w / 2f + s, h / 2f + s * 1.2f)
+        canvas.drawArc(oval, 200f, 140f, false, p)
+        canvas.restore()
     }
 }

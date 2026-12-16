@@ -61,6 +61,12 @@ object StandbyScreens {
         if (p.pageWeather) { pages.add(split(ctx, smallClock(ctx, clockGestures), WeatherCard(ctx), clockFirst = true)); names.add("🌤 Clima") }
         if (p.pageAgenda) { pages.add(pad(ctx, AgendaCard(ctx))); names.add("📅 Agenda") }
         if (p.pageMusic) { pages.add(pad(ctx, MusicCard(ctx))); names.add("🎵 Música") }
+        if (MesaWidgets.ids(p).isNotEmpty()) {
+            pages.add(split(ctx, smallClock(ctx, clockGestures), WidgetStack(ctx), clockFirst = true)); names.add("🧩 Widgets")
+        }
+        if (p.pageAura) {
+            pages.add(split(ctx, smallClock(ctx, clockGestures), AuraCard(ctx), clockFirst = true)); names.add("✨ Aura")
+        }
         if (p.pagePhotos || p.pageBattery) {
             val row = LinearLayout(ctx)
             if (p.pagePhotos) row.addView(PhotoCard(ctx), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f))

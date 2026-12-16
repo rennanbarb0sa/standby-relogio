@@ -34,6 +34,12 @@ class MainActivity : Activity() {
     private lateinit var nightRow: LinearLayout
     private lateinit var rainbowRow: LinearLayout
     private lateinit var calBox: LinearLayout
+    private lateinit var notifModeRow: LinearLayout
+    private lateinit var notifAppsBox: LinearLayout
+    private lateinit var widgetsBox: LinearLayout
+    private lateinit var auraInfo: TextView
+    private lateinit var voiceRow: LinearLayout
+    private var pendingWidget = -1
     private lateinit var status: TextView
     private lateinit var permBox: LinearLayout
     private lateinit var photoInfo: TextView
@@ -196,6 +202,64 @@ class MainActivity : Activity() {
             prefs.alarmButtons = it
             if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
+        root.addView(toggle("Tela grande quando alguém ligar", prefs.showCalls) {
+            prefs.showCalls = it
+            if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            if (it && checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), REQ_CALLS)
+            }
+        })
+
+        root.addView(section("Notificações na Mesa"))
+        root.addView(note("Como mostrar (padrão para todos os apps):"))
+        notifModeRow = LinearLayout(this)
+        root.addView(hscroll(notifModeRow))
+        root.addView(toggle("Silenciar à noite (22h às 6h)", prefs.notifQuietNight) { prefs.notifQuietNight = it })
+        root.addView(toggle("Agrupar várias seguidas do mesmo app", prefs.notifGroup) { prefs.notifGroup = it })
+        root.addView(note("Por app (os que já mandaram notificação aparecem aqui):"))
+        notifAppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(notifAppsBox)
+
+        root.addView(section("Widgets na Mesa"))
+        root.addView(note("Widgets da Samsung ou de outros apps, numa tela ao lado do relógio. Use ⌃ ⌄ para trocar."))
+        widgetsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(widgetsBox)
+        root.addView(smallButton("+ Adicionar widget") { pickWidget() })
+
+        root.addView(section("Aura"))
+        root.addView(note("Sua assistente por voz na Mesa (Gemini Live). Toque nela para falar."))
+        root.addView(toggle("Mostrar a Aura na Mesa", prefs.pageAura) {
+            prefs.pageAura = it
+            if (it && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            }
+            updateInfos()
+        })
+        val keyField = android.widget.EditText(this).apply {
+            hint = "Chave do Google AI Studio"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(prefs.auraKey)
+        }
+        root.addView(keyField)
+        root.addView(smallButton("Salvar chave") {
+            prefs.auraKey = keyField.text.toString().trim()
+            Toast.makeText(this, "Chave salva", Toast.LENGTH_SHORT).show()
+            updateInfos()
+        })
+        root.addView(note("Voz:"))
+        voiceRow = LinearLayout(this)
+        root.addView(hscroll(voiceRow))
+        auraInfo = note("")
+        root.addView(auraInfo)
+        val auraBtns = LinearLayout(this)
+        auraBtns.addView(smallButton("Escolher imagem da Aura") { pickImages(REQ_AURA_IMG, false) })
+        auraBtns.addView(smallButton("Usar esfera de luz") { prefs.auraImage = ""; updateInfos() })
+        root.addView(auraBtns)
+
         root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))
         root.addView(toggle("Só com o celular deitado na horizontal", prefs.ruleLandscape) { prefs.ruleLandscape = it })
@@ -224,12 +288,14 @@ class MainActivity : Activity() {
         root.addView(note("Gestos no relógio: deslize para cima para desbloquear, para o lado para trocar de tela, toque duplo troca a cor, segure para sair."))
 
         buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos()
+        buildNotifModes(); buildNotifApps(); buildWidgets(); buildVoices()
     }
 
     override fun onResume() {
         super.onResume()
         if (::styleRow.isInitialized) {
             buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos(); updateStatus()
+            buildNotifModes(); buildNotifApps(); buildWidgets(); buildVoices()
             refresh()
             if (prefs.autoOpen) ChargeService.start(this)
         }
@@ -263,6 +329,12 @@ class MainActivity : Activity() {
         val n = prefs.photos.split("\n").count { it.isNotBlank() }
         photoInfo.text = if (n == 0) "Nenhuma foto escolhida" else "$n foto(s) escolhida(s) · troca a cada 1 minuto"
         glassInfo.text = if (prefs.glassPhoto.isEmpty()) "Usando degradê da cor escolhida" else "Usando uma foto sua"
+        if (::auraInfo.isInitialized) {
+            val key = if (prefs.auraKey.isBlank()) "⚠️ falta a chave" else "✅ chave salva"
+            val mic = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "✅ microfone" else "⚠️ falta permitir o microfone"
+            val img = if (prefs.auraImage.isBlank()) "esfera de luz" else "imagem sua"
+            auraInfo.text = "$key · $mic · $img · modelo ${prefs.auraModel}"
+        }
     }
 
     private fun open(i: Intent) {
@@ -286,6 +358,18 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_BIND || requestCode == REQ_CONF) {
+            val id = pendingWidget
+            if (id < 0) return
+            if (resultCode != RESULT_OK) {
+                try { MesaWidgets.host(this).deleteAppWidgetId(id) } catch (e: Exception) { }
+                pendingWidget = -1
+                return
+            }
+            val info = MesaWidgets.info(this, id)
+            if (requestCode == REQ_BIND && info?.configure != null) configureWidget(id) else saveWidget(id)
+            return
+        }
         if (resultCode != RESULT_OK || data == null) return
         val uris = mutableListOf<Uri>()
         val clip = data.clipData
@@ -302,6 +386,7 @@ class MainActivity : Activity() {
                 prefs.glassPhoto = it.toString()
                 if (Styles.get(prefs.style).kind != Kind.GLASS) prefs.style = 6
             }
+            REQ_AURA_IMG -> uris.firstOrNull()?.let { prefs.auraImage = it.toString() }
             REQ_PHOTOS -> if (uris.isNotEmpty()) {
                 prefs.photos = uris.joinToString("\n") { it.toString() }
                 prefs.pagePhotos = true
@@ -380,6 +465,106 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- notificações ----------
+
+    private fun buildNotifModes() {
+        notifModeRow.removeAllViews()
+        listOf("Só ícone", "Nome", "Completo").forEachIndexed { i, name ->
+            notifModeRow.addView(chipView(name, prefs.notifMode == i) { prefs.notifMode = i; buildNotifModes(); buildNotifApps() })
+        }
+    }
+
+    private fun buildNotifApps() {
+        notifAppsBox.removeAllViews()
+        val pkgs = LinkedHashSet<String>()
+        for (k in listOf("com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger")) {
+            if (try { packageManager.getApplicationInfo(k, 0); true } catch (e: Exception) { false }) pkgs.add(k)
+        }
+        pkgs.addAll(prefs.notifSeen.split(",").filter { it.isNotBlank() })
+        if (pkgs.isEmpty()) { notifAppsBox.addView(note("Nenhum app ainda.")); return }
+        val names = listOf("Oculto", "Só ícone", "Nome", "Completo")
+        for (pkg in pkgs.take(25)) {
+            val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { continue }
+            notifAppsBox.addView(text(label, 15f, Color.WHITE).apply { setPadding(0, dp(8), 0, dp(4)) })
+            val row = LinearLayout(this)
+            val cur = prefs.appNotifMode(pkg)
+            names.forEachIndexed { i, n ->
+                val mode = i - 1
+                row.addView(chipView(n, cur == mode) { prefs.setAppNotifMode(pkg, mode); buildNotifApps() })
+            }
+            notifAppsBox.addView(hscroll(row))
+        }
+    }
+
+    // ---------- widgets ----------
+
+    private fun buildWidgets() {
+        widgetsBox.removeAllViews()
+        val ids = MesaWidgets.ids(prefs)
+        if (ids.isEmpty()) { widgetsBox.addView(note("Nenhum widget escolhido.")); return }
+        for (id in ids) {
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
+            row.addView(text(MesaWidgets.label(this, MesaWidgets.info(this, id)), 15f, Color.WHITE),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(text("Remover", 14f, Color.rgb(255, 122, 112)).apply {
+                setPadding(dp(12), dp(6), 0, dp(6))
+                setOnClickListener { MesaWidgets.remove(this@MainActivity, prefs, id); buildWidgets() }
+            })
+            widgetsBox.addView(row)
+        }
+    }
+
+    private fun pickWidget() {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(this)
+        val list = mgr.installedProviders.sortedBy { MesaWidgets.label(this, it).lowercase() }
+        if (list.isEmpty()) { Toast.makeText(this, "Nenhum widget encontrado", Toast.LENGTH_SHORT).show(); return }
+        val labels = list.map { MesaWidgets.label(this, it) }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Escolha um widget")
+            .setItems(labels) { _, which ->
+                val info = list[which]
+                val host = MesaWidgets.host(this)
+                val id = host.allocateAppWidgetId()
+                pendingWidget = id
+                if (mgr.bindAppWidgetIdIfAllowed(id, info.provider)) {
+                    if (info.configure != null) configureWidget(id) else saveWidget(id)
+                } else {
+                    val i = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                        .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                        .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                    try { startActivityForResult(i, REQ_BIND) } catch (e: Exception) {
+                        Toast.makeText(this, "O Android não deixou usar este widget", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun configureWidget(id: Int) {
+        try {
+            MesaWidgets.host(this).startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONF, null)
+        } catch (e: Exception) {
+            saveWidget(id)
+        }
+    }
+
+    private fun saveWidget(id: Int) {
+        MesaWidgets.add(prefs, id)
+        pendingWidget = -1
+        buildWidgets()
+        Toast.makeText(this, "Widget adicionado à Mesa", Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------- Aura ----------
+
+    private fun buildVoices() {
+        voiceRow.removeAllViews()
+        listOf("Kore", "Aoede", "Leda", "Zephyr", "Puck", "Charon").forEach { v ->
+            voiceRow.addView(chipView(v, prefs.auraVoice == v) { prefs.auraVoice = v; buildVoices() })
+        }
+    }
+
     private fun buildRainbow() {
         rainbowRow.removeAllViews()
         Palette.RAINBOW_NAMES.forEachIndexed { i, name ->
@@ -419,6 +604,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_CAL) buildCalendars()
+        if (requestCode == REQ_MIC) updateInfos()
     }
 
     private fun buildNight() {
@@ -535,5 +721,10 @@ class MainActivity : Activity() {
         private const val REQ_PHOTOS = 12
         private const val REQ_CAL = 13
         private const val REQ_NOTIF = 14
+        private const val REQ_CALLS = 15
+        private const val REQ_MIC = 16
+        private const val REQ_AURA_IMG = 17
+        private const val REQ_BIND = 18
+        private const val REQ_CONF = 19
     }
 }

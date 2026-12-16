@@ -16,6 +16,10 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Atualização dentro do app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Aura: falar com ela -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Tela de chamada: atender/recusar se o app de telefone não oferecer o botão -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
     <application
         android:name=".TempusApp"

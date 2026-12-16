@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "4").toInt()
-        versionName = "3.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
+        versionName = "3.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
     }
 
     // Chave de depuração fixa: assim cada APK novo instala por cima do anterior.
@@ -48,4 +48,6 @@ dependencies {
     // Shizuku: permissão do ADB sem root (módulo Otimizar)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Aura: conexão em tempo real com a Gemini Live
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

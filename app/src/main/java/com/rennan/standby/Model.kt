@@ -76,6 +76,72 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("setupDone", false)
         set(v) { sp.edit().putBoolean("setupDone", v).apply() }
 
+    // ---- notificações na Mesa ----
+    /** Modo geral: 0 = só ícone, 1 = nome, 2 = completo */
+    var notifMode: Int
+        get() = sp.getInt("notifMode", 2)
+        set(v) { sp.edit().putInt("notifMode", v).apply() }
+    var notifQuietNight: Boolean
+        get() = sp.getBoolean("notifQuietNight", true)
+        set(v) { sp.edit().putBoolean("notifQuietNight", v).apply() }
+    var notifGroup: Boolean
+        get() = sp.getBoolean("notifGroup", true)
+        set(v) { sp.edit().putBoolean("notifGroup", v).apply() }
+    /** Modo por app: "pacote=modo;..." (-1 = não mostra) */
+    var notifApps: String
+        get() = sp.getString("notifApps", "com.whatsapp=0;com.whatsapp.w4b=0") ?: ""
+        set(v) { sp.edit().putString("notifApps", v).apply() }
+    /** Apps que já mandaram notificação (para listar nos ajustes) */
+    var notifSeen: String
+        get() = sp.getString("notifSeen", "") ?: ""
+        set(v) { sp.edit().putString("notifSeen", v).apply() }
+
+    fun appNotifMode(pkg: String): Int {
+        for (part in notifApps.split(";")) {
+            val kv = part.split("=")
+            if (kv.size == 2 && kv[0] == pkg) return kv[1].toIntOrNull() ?: notifMode
+        }
+        return notifMode
+    }
+
+    fun setAppNotifMode(pkg: String, mode: Int?) {
+        val m = LinkedHashMap<String, String>()
+        for (part in notifApps.split(";")) {
+            val kv = part.split("=")
+            if (kv.size == 2) m[kv[0]] = kv[1]
+        }
+        if (mode == null) m.remove(pkg) else m[pkg] = mode.toString()
+        notifApps = m.entries.joinToString(";") { it.key + "=" + it.value }
+    }
+
+    // ---- chamadas ----
+    var showCalls: Boolean
+        get() = sp.getBoolean("showCalls", true)
+        set(v) { sp.edit().putBoolean("showCalls", v).apply() }
+
+    // ---- widgets na Mesa ----
+    /** Ids dos widgets escolhidos, separados por vírgula */
+    var widgetIds: String
+        get() = sp.getString("widgetIds", "") ?: ""
+        set(v) { sp.edit().putString("widgetIds", v).apply() }
+
+    // ---- Aura ----
+    var pageAura: Boolean
+        get() = sp.getBoolean("pageAura", false)
+        set(v) { sp.edit().putBoolean("pageAura", v).apply() }
+    var auraKey: String
+        get() = sp.getString("auraKey", "") ?: ""
+        set(v) { sp.edit().putString("auraKey", v).apply() }
+    var auraModel: String
+        get() = sp.getString("auraModel", "gemini-2.5-flash-native-audio-latest") ?: ""
+        set(v) { sp.edit().putString("auraModel", v).apply() }
+    var auraVoice: String
+        get() = sp.getString("auraVoice", "Kore") ?: "Kore"
+        set(v) { sp.edit().putString("auraVoice", v).apply() }
+    var auraImage: String
+        get() = sp.getString("auraImage", "") ?: ""
+        set(v) { sp.edit().putString("auraImage", v).apply() }
+
     // ---- relógio ----
     var animate: Boolean
         get() = sp.getBoolean("animate", true)
