@@ -259,6 +259,9 @@ class MainActivity : Activity() {
         auraBtns.addView(smallButton("Escolher imagem da Aura") { pickImages(REQ_AURA_IMG, false) })
         auraBtns.addView(smallButton("Usar esfera de luz") { prefs.auraImage = ""; updateInfos() })
         root.addView(auraBtns)
+        root.addView(smallButton("🏠 Aparelhos da Aura (ar, TVs e PC)") {
+            startActivity(android.content.Intent(this, CasaActivity::class.java))
+        })
 
         root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))

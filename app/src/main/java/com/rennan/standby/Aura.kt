@@ -51,6 +51,7 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
         fun onLevel(level: Float)     // volume de 0 a 1, para animar
         fun onText(text: String)      // transcrição da fala dela
         fun onError(msg: String)
+        fun onDevice(card: String) {}  // cartão do aparelho que ela acabou de controlar
     }
 
     private val prefs = Prefs(ctx)
@@ -123,7 +124,9 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
         val now = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy, HH:mm", Locale("pt", "BR")).format(Calendar.getInstance().time)
         val system = "Você é a Aura, assistente pessoal por voz. Fale sempre em português do Brasil, " +
             "com frases curtas e naturais, porque a conversa é por voz. Você está na tela de mesa do celular " +
-            "(enquanto ele carrega). Agora é $now, em Macapá (AP). Se não souber algo atual, diga que não sabe."
+            "(enquanto ele carrega). Agora é $now, em Macapá (AP). Se não souber algo atual, diga que não sabe." +
+            CasaTools.summary(ctx)
+        val decl = try { CasaTools.declarations(ctx) } catch (e: Exception) { JSONArray() }
         return JSONObject().put("setup", JSONObject()
             .put("model", "models/" + prefs.auraModel.trim().removePrefix("models/"))
             .put("generationConfig", JSONObject()
@@ -131,7 +134,25 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
                 .put("speechConfig", JSONObject()
                     .put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", prefs.auraVoice)))))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-            .put("outputAudioTranscription", JSONObject()))
+            .put("outputAudioTranscription", JSONObject())
+            .apply { if (decl.length() > 0) put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decl))) })
+    }
+
+    /** A Aura pediu para usar uma ferramenta (aparelhos da casa): executa e devolve o resultado. */
+    private fun runTools(calls: JSONArray) {
+        lastActivity = System.currentTimeMillis()
+        Thread {
+            val responses = JSONArray()
+            for (i in 0 until calls.length()) {
+                val fc = calls.optJSONObject(i) ?: continue
+                val name = fc.optString("name")
+                val r = CasaTools.run(ctx, name, fc.optJSONObject("args") ?: JSONObject())
+                r.card?.let { card -> main.post { ui.onDevice(card) } }
+                responses.put(JSONObject().put("id", fc.optString("id")).put("name", name).put("response", r.response))
+            }
+            lastActivity = System.currentTimeMillis()
+            if (running) ws?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+        }.start()
     }
 
     private fun handle(text: String) {
@@ -143,6 +164,7 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
                 main.post { ui.onState(2) }
                 return
             }
+            j.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { runTools(it); return }
             val sc = j.optJSONObject("serverContent") ?: return
             lastActivity = System.currentTimeMillis()
             if (sc.optBoolean("interrupted")) {
@@ -378,6 +400,8 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
     private val status = TextView(context)
     private val said = TextView(context)
     private val session = AuraSession(context, this)
+    private val device = TextView(context)
+    private val hideDevice = Runnable { device.animate().alpha(0f).setDuration(400).start() }
 
     init {
         background = android.graphics.drawable.GradientDrawable().apply {
@@ -400,6 +424,17 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
         col.addView(status)
         addView(col, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
             setMargins(dp(context, 14), 0, dp(context, 14), dp(context, 14))
+        })
+        device.setTextColor(Color.WHITE)
+        device.textSize = 15f
+        device.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
+        device.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.argb(150, 30, 30, 36)); cornerRadius = dp(context, 20).toFloat()
+            setStroke(dp(context, 1), Color.argb(60, 255, 255, 255))
+        }
+        device.alpha = 0f
+        addView(device, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(context, 14)
         })
         status.text = "Toque para falar com a Aura"
         setOnClickListener { if (session.active) session.stop() else { said.text = ""; session.start() } }
@@ -428,6 +463,12 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
 
     override fun onLevel(level: Float) { orb.level = level; video.level = level }
     override fun onText(text: String) { said.text = text }
+    override fun onDevice(card: String) {
+        device.text = card
+        device.animate().alpha(1f).setDuration(250).start()
+        removeCallbacks(hideDevice)
+        postDelayed(hideDevice, 6000)
+    }
     override fun onError(msg: String) {
         status.text = msg
         orb.state = 0

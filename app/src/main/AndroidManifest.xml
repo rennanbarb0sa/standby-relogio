@@ -3,6 +3,7 @@
 
     <!-- Clima -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Agenda (só é pedida se a tela de agenda for ligada) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Abrir o relógio sozinho ao carregar -->
@@ -24,6 +25,7 @@
     <application
         android:name=".TempusApp"
         android:allowBackup="true"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="Tempus"
@@ -53,6 +55,12 @@
             android:name=".BackupActivity"
             android:exported="false"
             android:label="Backup" />
+
+        <activity
+            android:name=".CasaActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateHidden|adjustResize"
+            android:label="Aparelhos da Aura" />
 
         <activity
             android:name=".AboutActivity"

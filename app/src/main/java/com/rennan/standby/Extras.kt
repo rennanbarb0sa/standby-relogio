@@ -30,13 +30,12 @@ import java.util.Locale
 object News {
     /** O que aparece depois de atualizar (a primeira linha é o título). */
     val current = listOf(
-        "Novidades da 3.4",
-        "🕘 Ícone novo do Tempus (e versão que acompanha as cores do tema)",
-        "💾 Backup de todas as configurações, com backup automático semanal",
-        "🔒 Chave da Aura guardada criptografada",
-        "ℹ️ Tela Sobre: sugestões, privacidade e licenças",
-        "🧩 Widgets com imagem · 🖼 Fotos em tela própria · 🔋 Bateria ao lado do relógio",
-        "✨ Aura com a bola de energia animada"
+        "Novidades da 3.5",
+        "🏠 A Aura agora controla a casa: fale \"liga o ar em 23 graus\", \"abre o YouTube na TV\" ou \"bloqueia o PC\"",
+        "❄️ Ar-condicionado pelo emissor Smart Life",
+        "📺 TVs pela rede (volume, canal, apps, busca no YouTube)",
+        "🖥️ PC pela Aurora, com pareamento por código e ligar pela rede",
+        "⚙️ Configure em Ajustes da Mesa → Aura → Aparelhos da Aura"
     )
 }
 
