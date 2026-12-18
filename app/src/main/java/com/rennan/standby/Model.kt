@@ -129,9 +129,30 @@ class Prefs(ctx: Context) {
     var pageAura: Boolean
         get() = sp.getBoolean("pageAura", false)
         set(v) { sp.edit().putBoolean("pageAura", v).apply() }
+    /** Chave da Gemini: guardada criptografada (Android Keystore) */
     var auraKey: String
-        get() = sp.getString("auraKey", "") ?: ""
-        set(v) { sp.edit().putString("auraKey", v).apply() }
+        get() {
+            val raw = sp.getString("auraKey", "") ?: ""
+            if (raw.isNotEmpty() && !raw.startsWith("v1:")) {
+                // migra a chave antiga (sem criptografia)
+                try { sp.edit().putString("auraKey", Secure.encrypt(raw)).apply() } catch (e: Exception) { }
+                return raw
+            }
+            return Secure.decrypt(raw)
+        }
+        set(v) { sp.edit().putString("auraKey", try { Secure.encrypt(v) } catch (e: Exception) { v }).apply() }
+    var lastNewsVersion: Long
+        get() = sp.getLong("lastNewsVersion", 0L)
+        set(v) { sp.edit().putLong("lastNewsVersion", v).apply() }
+    var autoBackup: Boolean
+        get() = sp.getBoolean("autoBackup", false)
+        set(v) { sp.edit().putBoolean("autoBackup", v).apply() }
+    var backupFolder: String
+        get() = sp.getString("backupFolder", "") ?: ""
+        set(v) { sp.edit().putString("backupFolder", v).apply() }
+    var lastBackup: Long
+        get() = sp.getLong("lastBackup", 0L)
+        set(v) { sp.edit().putLong("lastBackup", v).apply() }
     var auraModel: String
         get() = sp.getString("auraModel", "gemini-2.5-flash-native-audio-latest") ?: ""
         set(v) { sp.edit().putString("auraModel", v).apply() }

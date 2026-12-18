@@ -73,8 +73,8 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
         // ---------- controles ----------
         controls.visibility = View.GONE
         controls.setBackgroundColor(Color.argb(70, 0, 0, 0))
-        val left = circleButton("‹") { pager.goTo(pager.index - 1); showControls() }
-        val right = circleButton("›") { pager.goTo(pager.index + 1); showControls() }
+        val left = circleButton("‹") { pager.goTo(pager.index - 1); showControls() }.apply { contentDescription = "Tela anterior" }
+        val right = circleButton("›") { pager.goTo(pager.index + 1); showControls() }.apply { contentDescription = "Próxima tela" }
         controls.addView(left, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(16) })
         controls.addView(right, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(16) })
         val top = LinearLayout(ctx)
@@ -206,8 +206,8 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
         })
 
         val btns = LinearLayout(ctx)
-        btns.addView(CallButton(ctx, false).apply { setOnClickListener { decline() } }, LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(26) })
-        btns.addView(CallButton(ctx, true).apply { setOnClickListener { answer() } }, LinearLayout.LayoutParams(dp(84), dp(84)))
+        btns.addView(CallButton(ctx, false).apply { contentDescription = "Recusar chamada"; setOnClickListener { decline() } }, LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(26) })
+        btns.addView(CallButton(ctx, true).apply { contentDescription = "Atender chamada"; setOnClickListener { answer() } }, LinearLayout.LayoutParams(dp(84), dp(84)))
         panel.addView(btns, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply {
             marginEnd = dp(34); bottomMargin = dp(30)
         })

@@ -53,6 +53,7 @@ class GlassBackground(context: Context) : View(context) {
 class HomeActivity : Activity() {
 
     private lateinit var crashBox: FrameLayout
+    private lateinit var newsBox: FrameLayout
     private lateinit var updateBox: FrameLayout
     private lateinit var shizukuBox: FrameLayout
     private lateinit var footer: TextView
@@ -85,6 +86,8 @@ class HomeActivity : Activity() {
         head.addView(titles)
         col.addView(head)
 
+        newsBox = FrameLayout(this)
+        col.addView(newsBox, lp(dp(14)))
         crashBox = FrameLayout(this)
         col.addView(crashBox, lp(dp(14)))
         updateBox = FrameLayout(this)
@@ -105,7 +108,9 @@ class HomeActivity : Activity() {
             Module("Bordas", "Em breve", "✦", Color.rgb(240, 138, 47), false, null),
             Module("Perfis", "Em breve", "◐", Color.rgb(162, 79, 208), false, null),
             Module("Bateria", "Em breve", "⚡", Color.rgb(47, 197, 124), false, null),
-            Module("Backup", "Em breve", "⤓", Color.rgb(90, 90, 100), false, null)
+            Module("Backup", "Salvar e restaurar", "⤓", Color.rgb(90, 90, 100), true) {
+                startActivity(Intent(this, BackupActivity::class.java))
+            }
         )
         var row: LinearLayout? = null
         modules.forEachIndexed { i, m ->
@@ -127,6 +132,11 @@ class HomeActivity : Activity() {
         check.setPadding(0, dp(8), 0, dp(8))
         check.setOnClickListener { checkUpdate(manual = true) }
         col.addView(check)
+        val about = text("Sobre o Tempus", 14f, Color.rgb(170, 170, 170))
+        about.gravity = Gravity.CENTER
+        about.setPadding(0, dp(4), 0, dp(4))
+        about.setOnClickListener { startActivity(Intent(this, AboutActivity::class.java)) }
+        col.addView(about)
         val setup = text("Configuração inicial (permissões)", 14f, Color.rgb(170, 170, 170))
         setup.gravity = Gravity.CENTER
         setup.setPadding(0, dp(4), 0, dp(8))
@@ -138,6 +148,8 @@ class HomeActivity : Activity() {
         super.onResume()
         footer.text = "Tempus ${Updater.currentName(this)}"
         buildCrashCard()
+        buildNews()
+        Backup.autoIfDue(this)
         buildShizukuBanner()
         if (!Prefs(this).setupDone) {
             Prefs(this).setupDone = true
@@ -217,6 +229,25 @@ class HomeActivity : Activity() {
         status.setPadding(0, dp(8), 0, 0)
         box.addView(status)
         updateBox.addView(box)
+    }
+
+    // ---------- novidades da versão ----------
+
+    private fun buildNews() {
+        newsBox.removeAllViews()
+        val p = Prefs(this)
+        val cur = Updater.currentCode(this)
+        if (p.lastNewsVersion >= cur) return
+        val box = glassBox(Color.rgb(127, 92, 255))
+        box.addView(text("ATUALIZADO", 12f, Color.rgb(201, 167, 255), true))
+        box.addView(text(News.current.first(), 20f, Color.WHITE, true))
+        for (line in News.current.drop(1)) {
+            box.addView(text(line, 13.5f, Color.rgb(221, 221, 221)).apply { setPadding(0, dp(6), 0, 0) })
+        }
+        val ok = button("Ok, entendi")
+        ok.setOnClickListener { p.lastNewsVersion = cur; newsBox.removeAllViews() }
+        box.addView(ok, lp(dp(12)))
+        newsBox.addView(box)
     }
 
     // ---------- relatório de erro ----------

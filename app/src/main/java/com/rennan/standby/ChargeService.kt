@@ -88,6 +88,7 @@ class ChargeService : Service(), SensorEventListener {
     // ---------- carregador ----------
 
     private fun onPlugged() {
+        Backup.autoIfDue(this)
         val p = Prefs(this)
         if (!p.autoOpen) return
         // A informação de "sem fio" demora um instante para atualizar;

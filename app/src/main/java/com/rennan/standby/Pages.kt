@@ -787,6 +787,9 @@ class MusicCard(context: Context) : FrameLayout(context) {
         val btns = LinearLayout(context).apply { gravity = Gravity.CENTER }
         val prev = IconButton(context, IconButton.PREV, false)
         val next = IconButton(context, IconButton.NEXT, false)
+        prev.contentDescription = "Música anterior"
+        next.contentDescription = "Próxima música"
+        play.contentDescription = "Tocar ou pausar"
         prev.setOnClickListener { controller?.transportControls?.skipToPrevious() }
         next.setOnClickListener { controller?.transportControls?.skipToNext() }
         play.setOnClickListener {

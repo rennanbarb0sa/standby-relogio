@@ -50,6 +50,16 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
+            android:name=".BackupActivity"
+            android:exported="false"
+            android:label="Backup" />
+
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:label="Sobre" />
+
+        <activity
             android:name=".SetupActivity"
             android:exported="false"
             android:label="Configuração" />
