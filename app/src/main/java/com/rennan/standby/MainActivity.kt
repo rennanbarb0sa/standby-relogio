@@ -514,31 +514,92 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Escolher widget: grade com a imagem de prévia de cada um e busca. */
     private fun pickWidget() {
         val mgr = android.appwidget.AppWidgetManager.getInstance(this)
-        val list = mgr.installedProviders.sortedBy { MesaWidgets.label(this, it).lowercase() }
-        if (list.isEmpty()) { Toast.makeText(this, "Nenhum widget encontrado", Toast.LENGTH_SHORT).show(); return }
-        val labels = list.map { MesaWidgets.label(this, it) }.toTypedArray()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Escolha um widget")
-            .setItems(labels) { _, which ->
-                val info = list[which]
-                val host = MesaWidgets.host(this)
-                val id = host.allocateAppWidgetId()
-                pendingWidget = id
-                if (mgr.bindAppWidgetIdIfAllowed(id, info.provider)) {
-                    if (info.configure != null) configureWidget(id) else saveWidget(id)
-                } else {
-                    val i = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
-                        .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                        .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
-                    try { startActivityForResult(i, REQ_BIND) } catch (e: Exception) {
-                        Toast.makeText(this, "O Android não deixou usar este widget", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
+        val all = mgr.installedProviders.sortedBy { MesaWidgets.label(this, it).lowercase() }
+        if (all.isEmpty()) { Toast.makeText(this, "Nenhum widget encontrado", Toast.LENGTH_SHORT).show(); return }
+
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), 0) }
+        val search = android.widget.EditText(this).apply {
+            hint = "🔍 Buscar widget…"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            isSingleLine = true
+            textSize = 15f
+        }
+        box.addView(search)
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(ScrollView(this).apply { addView(grid) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.62f).toInt()))
+
+        val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Adicionar widget")
+            .setView(box)
             .setNegativeButton("Cancelar", null)
-            .show()
+            .create()
+
+        val density = resources.displayMetrics.densityDpi
+        fun render(q: String) {
+            grid.removeAllViews()
+            val list = if (q.isBlank()) all else all.filter { MesaWidgets.label(this, it).lowercase().contains(q.lowercase()) }
+            var row: LinearLayout? = null
+            list.forEachIndexed { i, info ->
+                if (i % 2 == 0) {
+                    row = LinearLayout(this)
+                    grid.addView(row, lp(dp(10)))
+                }
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = rounded(Color.rgb(29, 29, 34), dp(14).toFloat())
+                }
+                val img = android.widget.ImageView(this).apply {
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    background = rounded(Color.rgb(16, 16, 20), dp(10).toFloat())
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                }
+                cell.addView(img, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)))
+                cell.addView(text(MesaWidgets.label(this, info), 12.5f, Color.rgb(200, 200, 200)).apply {
+                    maxLines = 2
+                    setPadding(0, dp(6), 0, 0)
+                })
+                cell.setOnClickListener { dialog.dismiss(); chooseWidget(info) }
+                val p = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                if (i % 2 == 0) p.marginEnd = dp(10)
+                row?.addView(cell, p)
+                // carrega a prévia sem travar a tela
+                Thread {
+                    val d = try { info.loadPreviewImage(this, density) ?: info.loadIcon(this, density) } catch (e: Exception) { null }
+                    img.post { img.setImageDrawable(d) }
+                }.start()
+            }
+            if (list.size % 2 == 1) row?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            if (list.isEmpty()) grid.addView(note("Nenhum widget encontrado"))
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { render(s?.toString() ?: "") }
+        })
+        render("")
+        dialog.show()
+    }
+
+    private fun chooseWidget(info: android.appwidget.AppWidgetProviderInfo) {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(this)
+        val id = MesaWidgets.host(this).allocateAppWidgetId()
+        pendingWidget = id
+        if (mgr.bindAppWidgetIdIfAllowed(id, info.provider)) {
+            if (info.configure != null) configureWidget(id) else saveWidget(id)
+        } else {
+            val i = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+            try { startActivityForResult(i, REQ_BIND) } catch (e: Exception) {
+                Toast.makeText(this, "O Android não deixou usar este widget", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun configureWidget(id: Int) {

@@ -67,18 +67,14 @@ object StandbyScreens {
         if (p.pageAura) {
             pages.add(split(ctx, smallClock(ctx, clockGestures), AuraCard(ctx), clockFirst = true)); names.add("✨ Aura")
         }
-        if (p.pagePhotos || p.pageBattery) {
-            val row = LinearLayout(ctx)
-            if (p.pagePhotos) row.addView(PhotoCard(ctx), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f))
-            else row.addView(smallClock(ctx, clockGestures), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f))
-            if (p.pageBattery) {
-                val b = BatteryCard(ctx)
-                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                lp.marginStart = dp(ctx, 14)
-                row.addView(b, lp)
-            }
-            pages.add(pad(ctx, row))
-            names.add(if (p.pagePhotos) "🖼 Fotos" else "🔋 Bateria")
+        // bateria ao lado do relógio; fotos numa tela só delas
+        if (p.pageBattery) {
+            pages.add(split(ctx, smallClock(ctx, clockGestures), BatteryCard(ctx), clockFirst = true, cardWeight = 0.62f))
+            names.add("🔋 Bateria")
+        }
+        if (p.pagePhotos) {
+            pages.add(pad(ctx, PhotoCard(ctx)))
+            names.add("🖼 Fotos")
         }
 
         val pager = Pager(ctx)
@@ -89,10 +85,10 @@ object StandbyScreens {
     private fun smallClock(ctx: Context, g: (ClockView) -> Unit): ClockView =
         ClockView(ctx).also { it.compact = true; g(it) }
 
-    private fun split(ctx: Context, clock: View, card: View, clockFirst: Boolean): View {
+    private fun split(ctx: Context, clock: View, card: View, clockFirst: Boolean, cardWeight: Float = 1f): View {
         val row = LinearLayout(ctx)
         val cl = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f)
-        val cd = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        val cd = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, cardWeight)
         if (clockFirst) {
             cd.marginStart = dp(ctx, 14)
             row.addView(clock, cl); row.addView(card, cd)

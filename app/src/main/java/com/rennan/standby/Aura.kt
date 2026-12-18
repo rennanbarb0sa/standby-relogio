@@ -297,25 +297,103 @@ class AuraOrb(context: Context) : View(context) {
     }
 }
 
+/**
+ * Bola de energia da Aura (vídeo em loop, sem fundo).
+ * Parada: mais lenta e apagada. Ouvindo/falando: mais rápida, brilhante e pulsando com a voz.
+ */
+class AuraVideo(context: Context) : FrameLayout(context), android.view.TextureView.SurfaceTextureListener {
+    private val tv = android.view.TextureView(context)
+    private var player: android.media.MediaPlayer? = null
+    var level = 0f
+        set(v) {
+            field = field * 0.6f + v * 0.4f
+            val s = 1f + field * 0.10f
+            tv.scaleX = s; tv.scaleY = s
+        }
+    var state = 0
+        set(v) { field = v; apply() }
+
+    init {
+        setBackgroundColor(Color.BLACK)
+        tv.surfaceTextureListener = this
+        tv.setOpaque(false)
+        addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // vídeo quadrado, centralizado
+        val w = r - l
+        val h = b - t
+        val size = min(w, h)
+        val x = (w - size) / 2
+        val y = (h - size) / 2
+        tv.layout(x, y, x + size, y + size)
+    }
+
+    private fun apply() {
+        val night = isNightNow(Prefs(context))
+        tv.alpha = when {
+            night -> if (state == 0) 0.25f else 0.5f
+            state == 0 -> 0.7f
+            else -> 1f
+        }
+        try {
+            player?.let { mp ->
+                if (android.os.Build.VERSION.SDK_INT >= 23 && mp.isPlaying) {
+                    mp.playbackParams = mp.playbackParams.setSpeed(if (state == 0) 0.75f else 1.25f)
+                }
+            }
+        } catch (e: Exception) { }
+    }
+
+    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+        try {
+            val mp = android.media.MediaPlayer()
+            val afd = context.resources.openRawResourceFd(R.raw.aura_orb)
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            mp.setSurface(android.view.Surface(st))
+            mp.isLooping = true
+            mp.setVolume(0f, 0f)
+            mp.setOnPreparedListener { it.start(); apply() }
+            mp.prepareAsync()
+            player = mp
+        } catch (e: Exception) { }
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+        try { player?.release() } catch (e: Exception) { }
+        player = null
+        return true
+    }
+}
+
 /** Cartão da Aura na Mesa: toque para falar, toque de novo para encerrar. */
 class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
+    private val useImage = Prefs(context).auraImage.isNotEmpty()
     private val orb = AuraOrb(context)
+    private val video = AuraVideo(context)
     private val status = TextView(context)
     private val said = TextView(context)
     private val session = AuraSession(context, this)
 
     init {
         background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(Color.rgb(14, 10, 24)); cornerRadius = dp(context, 26).toFloat()
+            setColor(if (useImage) Color.rgb(14, 10, 24) else Color.BLACK); cornerRadius = dp(context, 26).toFloat()
         }
         clipToOutline = true
-        addView(orb, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        if (useImage) addView(orb, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        else addView(video, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            bottomMargin = dp(context, 40)
+        })
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         said.setTextColor(Color.argb(230, 255, 255, 255))
         said.textSize = 14f
         said.gravity = Gravity.CENTER
         said.maxLines = 3
-        status.setTextColor(Color.argb(200, 201, 167, 255))
+        status.setTextColor(if (useImage) Color.argb(200, 201, 167, 255) else Color.argb(220, 255, 190, 110))
         status.textSize = 13f
         status.gravity = Gravity.CENTER
         col.addView(said)
@@ -339,6 +417,7 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
 
     override fun onState(state: Int) {
         orb.state = state
+        video.state = state
         status.text = when (state) {
             1 -> "Conectando…"
             2 -> "Ouvindo… (toque para encerrar)"
@@ -347,10 +426,11 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
         }
     }
 
-    override fun onLevel(level: Float) { orb.level = level }
+    override fun onLevel(level: Float) { orb.level = level; video.level = level }
     override fun onText(text: String) { said.text = text }
     override fun onError(msg: String) {
         status.text = msg
         orb.state = 0
+        video.state = 0
     }
 }
