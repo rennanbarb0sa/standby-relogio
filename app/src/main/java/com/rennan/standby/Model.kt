@@ -159,6 +159,15 @@ class Prefs(ctx: Context) {
     var auraVoice: String
         get() = sp.getString("auraVoice", "Kore") ?: "Kore"
         set(v) { sp.edit().putString("auraVoice", v).apply() }
+    var wakeWord: Boolean
+        get() = sp.getBoolean("wakeWord", false)
+        set(v) { sp.edit().putBoolean("wakeWord", v).apply() }
+    var wakeDayOnly: Boolean
+        get() = sp.getBoolean("wakeDayOnly", false)
+        set(v) { sp.edit().putBoolean("wakeDayOnly", v).apply() }
+    var wakeWords: String
+        get() = sp.getString("wakeWords", "aura") ?: "aura"
+        set(v) { sp.edit().putString("wakeWords", v).apply() }
     var auraImage: String
         get() = sp.getString("auraImage", "") ?: ""
         set(v) { sp.edit().putString("auraImage", v).apply() }

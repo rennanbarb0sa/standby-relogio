@@ -12,7 +12,9 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "4").toInt()
-        versionName = "3.5." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
+        versionName = "3.6." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
+        // só os processadores de celular (deixa o APK menor com o Vosk)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Chave de depuração fixa: assim cada APK novo instala por cima do anterior.
@@ -50,4 +52,7 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
     // Aura: conexão em tempo real com a Gemini Live
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Aura: acordar pelo nome, reconhecimento de voz no próprio celular
+    implementation("com.alphacephei:vosk-android:0.3.47")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

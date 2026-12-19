@@ -30,12 +30,11 @@ import java.util.Locale
 object News {
     /** O que aparece depois de atualizar (a primeira linha é o título). */
     val current = listOf(
-        "Novidades da 3.5",
-        "🏠 A Aura agora controla a casa: fale \"liga o ar em 23 graus\", \"abre o YouTube na TV\" ou \"bloqueia o PC\"",
-        "❄️ Ar-condicionado pelo emissor Smart Life",
-        "📺 TVs pela rede (volume, canal, apps, busca no YouTube)",
-        "🖥️ PC pela Aurora, com pareamento por código e ligar pela rede",
-        "⚙️ Configure em Ajustes da Mesa → Aura → Aparelhos da Aura"
+        "Novidades da 3.6",
+        "🗣️ Fale \"Aura\" com a Mesa aberta e ela começa a ouvir, sem tocar (ligue em Ajustes da Mesa → Aura)",
+        "🔒 O nome é reconhecido no próprio celular; nada vai para a internet até ela acordar",
+        "🏠 Aparelhos da Aura: lista com todos os aparelhos e o status de cada um (Conectado, Desligado, Aceitar na TV)",
+        "✏️ Toque num aparelho para testar, renomear ou remover"
     )
 }
 

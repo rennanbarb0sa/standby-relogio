@@ -53,6 +53,8 @@ object StandbyScreens {
         val p = Prefs(ctx)
         val pages = mutableListOf<View>()
         val names = mutableListOf<String>()
+        var auraCard: AuraCard? = null
+        var auraIndex = -1
 
         val main = ClockView(ctx)
         clockGestures(main)
@@ -65,7 +67,9 @@ object StandbyScreens {
             pages.add(split(ctx, smallClock(ctx, clockGestures), WidgetStack(ctx), clockFirst = true)); names.add("🧩 Widgets")
         }
         if (p.pageAura) {
-            pages.add(split(ctx, smallClock(ctx, clockGestures), AuraCard(ctx), clockFirst = true)); names.add("✨ Aura")
+            val aura = AuraCard(ctx)
+            auraCard = aura; auraIndex = pages.size
+            pages.add(split(ctx, smallClock(ctx, clockGestures), aura, clockFirst = true)); names.add("✨ Aura")
         }
         // bateria ao lado do relógio; fotos numa tela só delas
         if (p.pageBattery) {
@@ -79,6 +83,7 @@ object StandbyScreens {
 
         val pager = Pager(ctx)
         pager.setPages(pages, names)
+        pager.aura = auraCard; pager.auraIndex = auraIndex
         return pager
     }
 
@@ -151,6 +156,9 @@ class Pager(context: Context) : FrameLayout(context) {
         private set
     /** Avisado quando a tela muda. */
     var onPageChanged: ((Int) -> Unit)? = null
+    /** Cartão da Aura (para acordar pelo nome) e a posição da tela dela */
+    var aura: AuraCard? = null
+    var auraIndex = -1
 
     fun setPages(list: List<View>, pageNames: List<String> = emptyList()) {
         names = pageNames

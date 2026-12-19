@@ -402,6 +402,19 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
     private val session = AuraSession(context, this)
     private val device = TextView(context)
     private val hideDevice = Runnable { device.animate().alpha(0f).setDuration(400).start() }
+    /** antes de abrir o microfone (a Mesa solta o "ouvir o nome") */
+    var beforeStart: (() -> Unit)? = null
+    /** quando a conversa termina (a Mesa volta a ouvir o nome) */
+    var onIdle: (() -> Unit)? = null
+    private var fromWake = false
+
+    /** Chamado quando você fala "Aura": começa a conversa e dá um bipe quando ela estiver ouvindo. */
+    fun startFromWake() {
+        if (session.active) return
+        fromWake = true
+        said.text = ""
+        session.start()
+    }
 
     init {
         background = android.graphics.drawable.GradientDrawable().apply {
@@ -437,7 +450,7 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
             topMargin = dp(context, 14)
         })
         status.text = "Toque para falar com a Aura"
-        setOnClickListener { if (session.active) session.stop() else { said.text = ""; session.start() } }
+        setOnClickListener { if (session.active) session.stop() else { beforeStart?.invoke(); said.text = ""; session.start() } }
         val img = Prefs(context).auraImage
         if (img.isNotEmpty()) Thread {
             val b = Photos.decode(context, Uri.parse(img), 600, 600)
@@ -457,8 +470,16 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
             1 -> "Conectando…"
             2 -> "Ouvindo… (toque para encerrar)"
             3 -> "Aura falando…"
-            else -> "Toque para falar com a Aura"
+            else -> if (Prefs(context).wakeWord) "Fale \"Aura\" ou toque para falar" else "Toque para falar com a Aura"
         }
+        if (state == 2 && fromWake) {
+            fromWake = false
+            try {
+                android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 70)
+                    .startTone(android.media.ToneGenerator.TONE_PROP_ACK, 150)
+            } catch (e: Exception) { }
+        }
+        if (state == 0) onIdle?.invoke()
     }
 
     override fun onLevel(level: Float) { orb.level = level; video.level = level }
@@ -470,6 +491,8 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
         postDelayed(hideDevice, 6000)
     }
     override fun onError(msg: String) {
+        fromWake = false
+        if (!session.active) post { onIdle?.invoke() }
         status.text = msg
         orb.state = 0
         video.state = 0

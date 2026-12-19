@@ -240,6 +240,10 @@ object Tuya {
         return found
     }
 
+    /** O emissor está online na nuvem? */
+    fun online(c: CasaPrefs, deviceId: String): Boolean =
+        call(c, "GET", "/v1.0/devices/$deviceId").optJSONObject("result")?.optBoolean("online") ?: false
+
     /** power 1/0; mode 0 frio,1 quente,2 auto,3 ventilar,4 secar; wind 0 auto,1 baixo,2 médio,3 alto */
     fun acScene(c: CasaPrefs, ir: String, remote: String, power: Int, mode: Int, temp: Int, wind: Int) {
         val body = JSONObject().put("power", power).put("mode", mode).put("temp", temp).put("wind", wind).toString()
@@ -345,12 +349,19 @@ object Adb {
      * Roda um comando na TV e devolve a saída. Na primeira vez a TV pergunta
      * "Permitir depuração?": espera até 30 s pela resposta.
      */
-    fun shell(ctx: Context, address: String, command: String): String {
+    class NeedsApproval : Exception("falta aceitar o aviso na TV")
+
+    /** 0 = conectada, 1 = falta aceitar na TV, 2 = desligada / fora da rede */
+    fun check(ctx: Context, address: String): Int = try {
+        shell(ctx, address, "echo ok", allowPrompt = false, connectTimeout = 1500); 0
+    } catch (e: NeedsApproval) { 1 } catch (e: Exception) { 2 }
+
+    fun shell(ctx: Context, address: String, command: String, allowPrompt: Boolean = true, connectTimeout: Int = 4000): String {
         val host = address.substringBefore(":")
         val port = address.substringAfter(":", "5555").toIntOrNull() ?: 5555
         val kp = keys(ctx)
         Socket().use { s ->
-            s.connect(InetSocketAddress(host, port), 4000)
+            s.connect(InetSocketAddress(host, port), connectTimeout)
             s.soTimeout = 6000
             val ins = DataInputStream(s.getInputStream().buffered())
             val out = s.getOutputStream()
@@ -364,6 +375,7 @@ object Adb {
                     AUTH -> if (!signed) {
                         send(out, AUTH, 2, 0, signToken(kp, m.data)); signed = true
                     } else {
+                        if (!allowPrompt) throw NeedsApproval()
                         send(out, AUTH, 3, 0, adbPublicKey(kp.public as RSAPublicKey))
                         s.soTimeout = 30000 // tempo para aceitar na TV
                     }
@@ -647,6 +659,9 @@ class CasaActivity : Activity() {
     private lateinit var regionRow: LinearLayout
     private lateinit var tvBox: LinearLayout
     private lateinit var pcInfo: TextView
+    private lateinit var listBox: LinearLayout
+    private var listReady = false
+    private var gen = 0
     private val muted = Color.rgb(150, 150, 150)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun bg(t: Runnable) = Thread(t).start()
@@ -657,6 +672,22 @@ class CasaActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 8, 12)
         val col = screen(this, "Aparelhos da Aura", "Ar-condicionado, TVs e PC por voz")
         val u = ui(this)
+
+        // ---- lista dos aparelhos, com o status de cada um ----
+        col.addView(title("Seus aparelhos"))
+        listBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(22, 22, 28)); cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.rgb(42, 42, 51))
+            }
+        }
+        col.addView(listBox, u.lp(dp(6)))
+        col.addView(note("Toque num aparelho para testar, renomear ou remover. O status é conferido ao abrir esta tela.").apply {
+            setOnClickListener { buildList() }
+        })
+        col.addView(ui(this).text("+ Adicionar aparelho", 20f, Color.WHITE, true).apply { setPadding(0, dp(26), 0, 0) })
 
         // ---- ar-condicionado ----
         col.addView(title("❄️ Ar-condicionado (Smart Life)"))
@@ -737,6 +768,125 @@ class CasaActivity : Activity() {
         updatePc()
     }
 
+    override fun onResume() {
+        super.onResume()
+        listReady = true
+        buildList()
+    }
+
+    private class Dev(val kind: Int, val icon: String, val name: String, val sub: String, val key: String)
+
+    /** Monta a lista e confere, em segundo plano, se cada aparelho responde. */
+    private fun buildList() {
+        listBox.removeAllViews()
+        val my = ++gen
+        val devs = mutableListOf<Dev>()
+        c.acList().forEach { devs += Dev(0, "❄️", it.first, "Smart Life · emissor infravermelho", "${it.second}|${it.third}") }
+        if (c.acList().isEmpty()) devs += Dev(9, "❄️", "Ar-condicionado", "Smart Life · emissor infravermelho", "ac")
+        c.tvList().forEach { devs += Dev(1, "📺", it.first, "Wi-Fi (depuração ADB) · ${it.second.substringBefore(":")}", it.second) }
+        devs += if (c.pcReady) Dev(2, "🖥️", c.pcName, "Aurora do PC · ${c.pcHost}", "pc")
+            else Dev(9, "🖥️", "Computador", "Aurora do PC", "pc")
+        devs.forEachIndexed { i, d ->
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(12), 0, dp(12)) }
+            row.addView(TextView(this).apply {
+                text = d.icon; textSize = 20f; gravity = Gravity.CENTER
+                background = GradientDrawable().apply { setColor(Color.rgb(36, 36, 44)); cornerRadius = dp(12).toFloat() }
+            }, LinearLayout.LayoutParams(dp(42), dp(42)))
+            row.addView(TextView(this).apply {
+                text = "${d.name}\n${d.sub}"; setTextColor(Color.WHITE); textSize = 15f
+                setPadding(dp(12), 0, dp(8), 0)
+                val sp = android.text.SpannableString(text)
+                sp.setSpan(android.text.style.ForegroundColorSpan(Color.rgb(140, 140, 150)), d.name.length, text.length, 0)
+                sp.setSpan(android.text.style.RelativeSizeSpan(0.8f), d.name.length, text.length, 0)
+                text = sp
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            val chip = TextView(this).apply { textSize = 12f; setPadding(dp(10), dp(5), dp(10), dp(5)) }
+            setChip(chip, if (d.kind == 9) "Configurar" else "…", if (d.kind == 9) 1 else 2)
+            row.addView(chip)
+            row.setOnClickListener { actions(d) }
+            listBox.addView(row)
+            if (i < devs.size - 1) listBox.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(38, 38, 46)) },
+                LinearLayout.LayoutParams(-1, dp(1)))
+            if (d.kind != 9) bg {
+                val (label, tone) = status(d)
+                runOnUiThread { if (my == gen) setChip(chip, label, tone) }
+            }
+        }
+    }
+
+    /** tom: 0 verde, 1 amarelo, 2 cinza, 3 vermelho */
+    private fun status(d: Dev): Pair<String, Int> = when (d.kind) {
+        0 -> try {
+            if (Tuya.online(c, d.key.substringBefore("|"))) "Conectado" to 0 else "Offline" to 2
+        } catch (e: Exception) { "Erro" to 3 }
+        1 -> when (Adb.check(this, d.key)) { 0 -> "Conectado" to 0; 1 -> "Aceitar na TV" to 1; else -> "Desligada" to 2 }
+        2 -> try {
+            val (code, _) = Pc.request(c.pcHost, "GET", "/info", token = c.pcToken, timeout = 2500)
+            if (code == 200) "Conectado" to 0 else if (code == 401) "Parear de novo" to 1 else "Erro" to 3
+        } catch (e: Exception) { "Desligado" to 2 }
+        else -> "Configurar" to 1
+    }
+
+    private fun setChip(t: TextView, label: String, tone: Int) {
+        val (bgc, fg) = when (tone) {
+            0 -> Color.rgb(31, 61, 38) to Color.rgb(123, 224, 142)
+            1 -> Color.rgb(61, 51, 31) to Color.rgb(224, 192, 123)
+            3 -> Color.rgb(66, 30, 30) to Color.rgb(255, 140, 130)
+            else -> Color.rgb(40, 40, 48) to Color.rgb(170, 170, 178)
+        }
+        t.text = label
+        t.setTextColor(fg)
+        t.background = GradientDrawable().apply { setColor(bgc); cornerRadius = dp(10).toFloat() }
+    }
+
+    private fun actions(d: Dev) {
+        when (d.kind) {
+            9 -> toast("Configure em \"+ Adicionar aparelho\", logo abaixo")
+            0 -> AlertDialog.Builder(this).setTitle(d.name).setItems(arrayOf("Renomear", "Remover")) { _, w ->
+                if (w == 0) rename(d.name) { n ->
+                    c.acs = c.acList().joinToString(";") { if ("${it.second}|${it.third}" == d.key) "$n|${it.second}|${it.third}" else "${it.first}|${it.second}|${it.third}" }
+                    updateTuya()
+                } else {
+                    c.acs = c.acList().filter { "${it.second}|${it.third}" != d.key }.joinToString(";") { "${it.first}|${it.second}|${it.third}" }
+                    updateTuya()
+                }
+            }.show()
+            1 -> AlertDialog.Builder(this).setTitle(d.name).setItems(arrayOf("Testar (aceite o aviso na TV)", "Renomear", "Remover")) { _, w ->
+                when (w) {
+                    0 -> {
+                        toast("Testando ${d.name}… se aparecer um aviso na TV, aceite e marque \"Sempre permitir\"")
+                        bg {
+                            try { Adb.shell(this, d.key, "echo ok"); toast("${d.name} conectada ✓") }
+                            catch (e: Exception) { toast("${d.name} não respondeu: ${e.message ?: e.javaClass.simpleName}") }
+                            runOnUiThread { buildList() }
+                        }
+                    }
+                    1 -> rename(d.name) { n ->
+                        c.tvs = c.tvList().joinToString(";") { if (it.second == d.key && it.first == d.name) "$n|${it.second}" else "${it.first}|${it.second}" }
+                        buildTvs()
+                    }
+                    else -> {
+                        c.tvs = c.tvList().filter { !(it.second == d.key && it.first == d.name) }.joinToString(";") { "${it.first}|${it.second}" }
+                        buildTvs()
+                    }
+                }
+            }.show()
+            2 -> AlertDialog.Builder(this).setTitle(d.name).setItems(arrayOf("Testar", "Esquecer o PC")) { _, w ->
+                if (w == 0) buildList() else { c.pcToken = ""; c.pcHost = ""; c.pcTools = "[]"; updatePc() }
+            }.show()
+        }
+    }
+
+    private fun rename(current: String, onName: (String) -> Unit) {
+        val input = EditText(this).apply { setText(current); isSingleLine = true }
+        AlertDialog.Builder(this).setTitle("Novo nome").setView(input)
+            .setPositiveButton("Salvar") { _, _ ->
+                val n = input.text.toString().trim().replace("|", " ").replace(";", " ")
+                if (n.isNotEmpty()) onName(n)
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     private fun buildRegions() {
         regionRow.removeAllViews()
         Tuya.REGIONS.forEachIndexed { i, (name, _) ->
@@ -753,6 +903,7 @@ class CasaActivity : Activity() {
     }
 
     private fun updateTuya() {
+        if (listReady) buildList()
         val acs = c.acList()
         val sb = StringBuilder()
         if (acs.isEmpty()) sb.append(if (c.tuyaReady) "Nenhum ar encontrado ainda." else "Não conectado.")
@@ -765,6 +916,7 @@ class CasaActivity : Activity() {
     }
 
     private fun buildTvs() {
+        if (listReady) buildList()
         tvBox.removeAllViews()
         for ((name, addr) in c.tvList()) {
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
@@ -792,6 +944,7 @@ class CasaActivity : Activity() {
     }
 
     private fun updatePc() {
+        if (listReady) buildList()
         pcInfo.text = if (c.pcReady) "Pareado: ${c.pcName} (${c.pcHost})" +
             (if (c.pcMac.isNotBlank()) "\nPode ligar o PC pela rede, se o Wake-on-LAN estiver ativo." else "")
         else "Não pareado."

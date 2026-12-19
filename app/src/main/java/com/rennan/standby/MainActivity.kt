@@ -259,6 +259,41 @@ class MainActivity : Activity() {
         auraBtns.addView(smallButton("Escolher imagem da Aura") { pickImages(REQ_AURA_IMG, false) })
         auraBtns.addView(smallButton("Usar esfera de luz") { prefs.auraImage = ""; updateInfos() })
         root.addView(auraBtns)
+        root.addView(section("Acordar pelo nome"))
+        root.addView(note("Fale \"Aura\" com a Mesa aberta e ela começa a ouvir (dá um bipe). O nome é reconhecido no próprio celular; nada vai para a internet até ela acordar."))
+        val wakeInfo = note(if (WakeWord.ready(this)) "Voz em português instalada." else "Na primeira vez, baixa a voz em português (~40 MB).")
+        root.addView(toggle("Acordar falando \"Aura\"", prefs.wakeWord) { on ->
+            prefs.wakeWord = on
+            if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            }
+            if (on && !WakeWord.ready(this)) {
+                Thread {
+                    try {
+                        WakeWord.download(this) { msg -> runOnUiThread { wakeInfo.text = msg } }
+                        runOnUiThread { wakeInfo.text = "Voz em português instalada ✓" }
+                    } catch (e: Exception) {
+                        runOnUiThread { wakeInfo.text = "Não consegui baixar a voz (${e.message}). Desligue e ligue de novo para tentar." }
+                    }
+                }.start()
+            }
+        })
+        root.addView(wakeInfo)
+        root.addView(toggle("Só durante o dia (6h às 22h)", prefs.wakeDayOnly) { prefs.wakeDayOnly = it })
+        val wakeField = android.widget.EditText(this).apply {
+            hint = "Palavras que acordam (separe por vírgula)"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isSingleLine = true
+            setText(prefs.wakeWords)
+        }
+        root.addView(wakeField)
+        root.addView(smallButton("Salvar palavras") {
+            prefs.wakeWords = wakeField.text.toString().trim().ifEmpty { "aura" }
+            Toast.makeText(this, "Palavras salvas", Toast.LENGTH_SHORT).show()
+        })
+        root.addView(note("Se ela acordar sozinha com outra palavra, deixe só \"aura\". Se não acordar, tente \"ei aura\"."))
         root.addView(smallButton("🏠 Aparelhos da Aura (ar, TVs e PC)") {
             startActivity(android.content.Intent(this, CasaActivity::class.java))
         })
