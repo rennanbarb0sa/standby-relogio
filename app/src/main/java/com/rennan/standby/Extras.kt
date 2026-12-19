@@ -34,7 +34,8 @@ object News {
         "🗣️ Fale \"Aura\" com a Mesa aberta e ela começa a ouvir, sem tocar (ligue em Ajustes da Mesa → Aura)",
         "🔒 O nome é reconhecido no próprio celular; nada vai para a internet até ela acordar",
         "🏠 Aparelhos da Aura: lista com todos os aparelhos e o status de cada um (Conectado, Desligado, Aceitar na TV)",
-        "✏️ Toque num aparelho para testar, renomear ou remover"
+        "✏️ Toque num aparelho para testar, renomear ou remover",
+        "🎵 Peça uma música e a Aura já toca: no celular (YouTube Music), na TV ou no PC"
     )
 }
 

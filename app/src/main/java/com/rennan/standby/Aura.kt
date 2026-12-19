@@ -65,11 +65,13 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
     @Volatile private var speakingUntil = 0L
     private var transcript = StringBuilder()
     private var lastActivity = 0L
+    @Volatile private var endAfterTurn = false
 
     val active get() = running
 
     fun start() {
         if (running) return
+        endAfterTurn = false
         val key = prefs.auraKey.trim()
         if (key.isEmpty()) { ui.onError("Coloque a sua chave do Google AI Studio nos ajustes da Mesa"); return }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -148,6 +150,7 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
                 val name = fc.optString("name")
                 val r = CasaTools.run(ctx, name, fc.optJSONObject("args") ?: JSONObject())
                 r.card?.let { card -> main.post { ui.onDevice(card) } }
+                if (r.endSession) endAfterTurn = true
                 responses.put(JSONObject().put("id", fc.optString("id")).put("name", name).put("response", r.response))
             }
             lastActivity = System.currentTimeMillis()
@@ -188,6 +191,12 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
             }
             if (sc.optBoolean("turnComplete")) {
                 transcript = StringBuilder()
+                if (endAfterTurn) {
+                    // espera ela terminar de falar e encerra (para não ouvir a música)
+                    endAfterTurn = false
+                    val wait = maxOf(0L, speakingUntil - System.currentTimeMillis()) + 600L
+                    main.postDelayed({ if (running) stop() }, wait)
+                }
             }
         } catch (e: Exception) { }
     }

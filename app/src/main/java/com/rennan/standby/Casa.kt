@@ -477,7 +477,27 @@ object Pc {
 // ---------------------------------------------------------------------
 
 object CasaTools {
-    class Result(val response: JSONObject, val card: String? = null)
+    class Result(val response: JSONObject, val card: String? = null, val endSession: Boolean = false)
+
+    /** Procura no YouTube e devolve (id do vídeo, título) do primeiro resultado. */
+    fun youtubeFirst(query: String): Pair<String, String> {
+        val q = URLEncoder.encode(query, "UTF-8")
+        val conn = URL("https://www.youtube.com/results?search_query=$q&sp=EgIQAQ%253D%253D").openConnection() as HttpURLConnection
+        conn.connectTimeout = 6000
+        conn.readTimeout = 8000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+        conn.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9")
+        conn.setRequestProperty("Cookie", "CONSENT=YES+1")
+        val html = conn.inputStream.bufferedReader().readText()
+        val m = Regex("\"videoRenderer\":\\{\"videoId\":\"([A-Za-z0-9_-]{11})\".{0,2000}?\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"", RegexOption.DOT_MATCHES_ALL).find(html)
+        if (m != null) {
+            val title = try { JSONObject("{\"t\":\"${m.groupValues[2]}\"}").getString("t") } catch (e: Exception) { query }
+            return m.groupValues[1] to title
+        }
+        val id = Regex("\"videoId\":\"([A-Za-z0-9_-]{11})\"").find(html)?.groupValues?.get(1)
+            ?: throw IllegalStateException("não achei essa música no YouTube")
+        return id to query
+    }
 
     private val MODES = listOf("frio", "quente", "auto", "ventilar", "secar")
     private val WINDS = listOf("auto", "baixo", "medio", "alto")
@@ -536,6 +556,16 @@ object CasaTools {
             if (c.pcMac.isNotBlank()) arr.put(fn("pc_ligar",
                 "Liga o PC (${c.pcName}) pela rede (Wake-on-LAN). Execute direto."))
         }
+        arr.put(fn("tocar_musica",
+            "Toca uma música ou vídeo do YouTube na hora, SEM pedir confirmação. Use sempre que pedirem para tocar/colocar uma música, " +
+                "artista, álbum ou vídeo. Onde: celular (padrão, YouTube Music)" +
+                (if (tvs.isNotEmpty()) ", tv (diga qual em aparelho)" else "") + (if (c.pcReady) ", pc" else "") +
+                ". Depois de tocar, confirme em poucas palavras com o nome da música.",
+            JSONObject()
+                .put("busca", str("O que tocar, como o usuário disse (música, artista, álbum)"))
+                .put("onde", str("Onde tocar", listOf("celular", "tv", "pc")))
+                .put("aparelho", str("Nome da TV, se for na TV")),
+            listOf("busca")))
         if (arr.length() > 0) arr.put(fn("aparelhos_listar", "Lista os aparelhos da casa que a Aura controla."))
         return arr
     }
@@ -564,11 +594,59 @@ object CasaTools {
             "ar_condicionado" -> ac(ctx, args)
             "tv" -> tv(ctx, args)
             "pc_ligar" -> { Pc.wake(CasaPrefs(ctx)); Result(JSONObject().put("ok", true).put("aviso", "sinal enviado; o PC leva uns segundos para ligar"), "🖥️ ${CasaPrefs(ctx).pcName}\nLigando…") }
+            "tocar_musica" -> music(ctx, args)
             "aparelhos_listar" -> Result(JSONObject().put("aparelhos", summary(ctx)))
             else -> if (name.startsWith("pc_")) pc(ctx, name, args) else Result(JSONObject().put("erro", "ferramenta desconhecida"))
         }
     } catch (e: Exception) {
         Result(JSONObject().put("erro", e.message ?: "falhou"))
+    }
+
+    private fun music(ctx: Context, a: JSONObject): Result {
+        val busca = a.optString("busca").trim()
+        if (busca.isEmpty()) return Result(JSONObject().put("erro", "faltou o que tocar"))
+        val (id, title) = youtubeFirst(busca)
+        val c = CasaPrefs(ctx)
+        when (norm(a.optString("onde", "celular"))) {
+            "tv" -> {
+                val tvs = c.tvList()
+                val idx = pick(tvs.map { it.first }, a.optString("aparelho"))
+                if (idx < 0) return Result(JSONObject().put("erro", "não achei essa TV. Tenho: ${tvs.joinToString { it.first }}"))
+                val (nome, addr) = tvs[idx]
+                try {
+                    Adb.shell(ctx, addr, "am start -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=$id' com.google.android.youtube.tv")
+                } catch (e: Exception) {
+                    throw IllegalStateException("a $nome está desligada ou não respondeu")
+                }
+                return Result(JSONObject().put("ok", true).put("tocando", title).put("onde", nome), "🎵 $nome\n$title")
+            }
+            "pc" -> {
+                if (!c.pcReady) return Result(JSONObject().put("erro", "PC não pareado no Tempus"))
+                val r = pc(ctx, "pc_abrir_site", JSONObject().put("url", "https://www.youtube.com/watch?v=$id"))
+                if (r.response.has("erro")) return r
+                return Result(JSONObject().put("ok", true).put("tocando", title).put("onde", "PC"), "🎵 ${c.pcName}\n$title")
+            }
+            else -> {
+                val pm = ctx.packageManager
+                val ytm = Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=$id"))
+                    .setPackage("com.google.android.apps.youtube.music").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val yt = Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val chosen = listOf(ytm, yt, web).firstOrNull { it.resolveActivity(pm) != null }
+                val ok = chosen != null
+                if (chosen != null) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    // com a Mesa na tela bloqueada, pede o desbloqueio (rosto/digital) para o app abrir
+                    val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+                    if (ctx is Activity && km?.isKeyguardLocked == true) {
+                        try { km.requestDismissKeyguard(ctx, null) } catch (e: Exception) { }
+                    }
+                    try { ctx.startActivity(chosen) } catch (e: Exception) { }
+                }
+                if (!ok) return Result(JSONObject().put("erro", "não achei o YouTube Music no celular"))
+                // ela encerra a conversa para não ouvir a música
+                return Result(JSONObject().put("ok", true).put("tocando", title).put("onde", "celular"), "🎵 Tocando\n$title", endSession = true)
+            }
+        }
     }
 
     private fun ac(ctx: Context, a: JSONObject): Result {
