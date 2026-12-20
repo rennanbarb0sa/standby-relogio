@@ -159,6 +159,9 @@ class Prefs(ctx: Context) {
     var auraVoice: String
         get() = sp.getString("auraVoice", "Kore") ?: "Kore"
         set(v) { sp.edit().putString("auraVoice", v).apply() }
+    var pauseHeadsUp: Boolean
+        get() = sp.getBoolean("pauseHeadsUp", true)
+        set(v) { sp.edit().putBoolean("pauseHeadsUp", v).apply() }
     var wakeWord: Boolean
         get() = sp.getBoolean("wakeWord", false)
         set(v) { sp.edit().putBoolean("wakeWord", v).apply() }

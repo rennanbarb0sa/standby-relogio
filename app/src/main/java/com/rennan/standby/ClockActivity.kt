@@ -136,6 +136,7 @@ class ClockActivity : Activity() {
         pager.aura?.beforeStart = { wake.stop() }
         pager.aura?.onIdle = { if (resumed) wake.start() }
         wake.start()
+        HeadsUp.pause(this)
         overlay.start()
         light.start()
         applyNight()
@@ -144,6 +145,7 @@ class ClockActivity : Activity() {
     override fun onPause() {
         resumed = false
         wake.stop()
+        HeadsUp.restore(this)
         overlay.stop()
         light.stop()
         super.onPause()

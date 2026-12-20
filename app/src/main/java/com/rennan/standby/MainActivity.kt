@@ -202,6 +202,7 @@ class MainActivity : Activity() {
             prefs.alarmButtons = it
             if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
+        root.addView(toggle("Esconder os avisos do topo do Android na Mesa (Shizuku)", prefs.pauseHeadsUp) { prefs.pauseHeadsUp = it })
         root.addView(toggle("Tela grande quando alguém ligar", prefs.showCalls) {
             prefs.showCalls = it
             if (it && !musicAllowed()) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))

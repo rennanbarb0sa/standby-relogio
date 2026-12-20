@@ -146,6 +146,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        HeadsUp.restore(this)
         footer.text = "Tempus ${Updater.currentName(this)}"
         buildCrashCard()
         buildNews()

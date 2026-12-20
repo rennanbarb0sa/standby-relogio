@@ -62,6 +62,7 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
     val detector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             if (alarmView.visibility == View.VISIBLE) return false
+            if (Touch.claimed) return false
             if (controls.visibility == View.VISIBLE) fade(controls, false) else showControls()
             return false
         }
@@ -106,9 +107,14 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
         bcol.addView(bannerTitle); bcol.addView(bannerText)
         banner.addView(bcol)
         banner.setOnClickListener { fade(banner, false) }
-        root.addView(banner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(14)
+        // canto superior esquerdo, pequena, sem cobrir o relógio
+        root.addView(banner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(12); marginStart = dp(16)
         })
+        bcol.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        bannerTitle.maxWidth = dp(240); bannerText.maxWidth = dp(240)
+        bannerText.maxLines = 1; bannerText.ellipsize = android.text.TextUtils.TruncateAt.END
+        bannerTitle.ellipsize = android.text.TextUtils.TruncateAt.END
 
         // ---------- timer ----------
         timerPill.visibility = View.GONE
@@ -418,15 +424,23 @@ class CallButton(context: android.content.Context, private val accept: Boolean) 
         p.style = android.graphics.Paint.Style.STROKE
         p.strokeWidth = r * 0.05f
         canvas.drawCircle(w / 2f, h / 2f, r * 0.97f, p)
-        // fone: arco grosso com pontas arredondadas
+        // fone (desenho do telefone); desligar = fone deitado de cabeça para baixo
+        p.style = android.graphics.Paint.Style.FILL
         p.color = Color.WHITE
-        p.strokeWidth = r * 0.2f
-        p.strokeCap = android.graphics.Paint.Cap.ROUND
-        canvas.save()
-        canvas.rotate(if (accept) -45f else 180f, w / 2f, h / 2f)
-        val s = r * 0.42f
-        val oval = android.graphics.RectF(w / 2f - s, h / 2f - s * 0.6f, w / 2f + s, h / 2f + s * 1.2f)
-        canvas.drawArc(oval, 200f, 140f, false, p)
-        canvas.restore()
+        val path = android.graphics.Path().apply {
+            moveTo(6.6f, 10.8f); rCubicTo(1.4f, 2.8f, 3.8f, 5.1f, 6.6f, 6.6f); rLineTo(2.2f, -2.2f)
+            rCubicTo(.3f, -.3f, .7f, -.4f, 1f, -.2f); rCubicTo(1.1f, .4f, 2.3f, .6f, 3.6f, .6f)
+            rCubicTo(.6f, 0f, 1f, .4f, 1f, 1f); lineTo(21f, 20f); rCubicTo(0f, .6f, -.4f, 1f, -1f, 1f)
+            cubicTo(10.6f, 21f, 3f, 13.4f, 3f, 4f); rCubicTo(0f, -.6f, .4f, -1f, 1f, -1f); rLineTo(3.5f, 0f)
+            rCubicTo(.6f, 0f, 1f, .4f, 1f, 1f); rCubicTo(0f, 1.3f, .2f, 2.5f, .6f, 3.6f)
+            rCubicTo(.1f, .3f, 0f, .7f, -.2f, 1f); close()
+        }
+        val size = r * 1.0f
+        val m = android.graphics.Matrix()
+        m.setScale(size / 24f, size / 24f)
+        m.postTranslate(w / 2f - size / 2f, h / 2f - size / 2f)
+        if (!accept) m.postRotate(135f, w / 2f, h / 2f)
+        path.transform(m)
+        canvas.drawPath(path, p)
     }
 }

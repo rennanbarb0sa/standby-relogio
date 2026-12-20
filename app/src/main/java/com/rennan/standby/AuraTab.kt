@@ -129,7 +129,7 @@ class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayou
 
     private fun box(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
-        setPadding(d(12), d(9), d(12), d(10))
+        setPadding(d(10), d(7), d(10), d(8))
         background = GradientDrawable().apply {
             setColor(Color.rgb(29, 32, 38)); cornerRadius = d(14).toFloat(); setStroke(d(1), Color.rgb(48, 51, 59))
         }
@@ -138,41 +138,41 @@ class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayou
     private fun small(t: String) = TextView(context).apply { text = t; textSize = 11f; setTextColor(muted) }
     private fun sec(t: String) = TextView(context).apply {
         text = t; textSize = 13f; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, d(10), 0, d(6))
+        setPadding(0, d(8), 0, d(5))
     }
 
     private fun stat(label: String, v: TextView, s: TextView, bar: View? = null): LinearLayout {
         val b = box()
         b.addView(small(label))
-        val row = LinearLayout(context).apply { gravity = Gravity.BOTTOM }
-        v.textSize = 21f; v.setTextColor(Color.WHITE); v.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        s.textSize = 12f; s.setTextColor(muted); s.setPadding(d(6), 0, 0, d(3))
-        row.addView(v); row.addView(s)
-        b.addView(row)
-        if (bar != null) b.addView(bar, LayoutParams(-1, d(5)).apply { topMargin = d(6) })
+        v.textSize = 19f; v.setTextColor(Color.WHITE); v.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        v.maxLines = 1; v.includeFontPadding = false; v.setPadding(0, d(3), 0, d(2))
+        s.textSize = 11f; s.setTextColor(muted); s.maxLines = 1; s.ellipsize = android.text.TextUtils.TruncateAt.END
+        b.addView(v); b.addView(s)
+        if (bar != null) b.addView(bar, LayoutParams(-1, d(4)).apply { topMargin = d(5) })
         return b
     }
 
     private fun suggestion(text: String, action: String, onClick: () -> Unit): View = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(d(12), d(9), d(12), d(9))
+        orientation = VERTICAL
+        setPadding(d(12), d(8), d(12), d(8))
         background = GradientDrawable().apply {
             setColor(Color.rgb(29, 32, 38)); cornerRadius = d(12).toFloat(); setStroke(d(1), Color.rgb(48, 51, 59))
         }
-        addView(TextView(context).apply { this.text = text; textSize = 14f; setTextColor(Color.WHITE) }, LayoutParams(0, -2, 1f))
-        addView(TextView(context).apply { this.text = action; textSize = 12f; setTextColor(orange) })
+        addView(TextView(context).apply { this.text = text; textSize = 13f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        addView(TextView(context).apply { this.text = action; textSize = 11f; setTextColor(orange) })
         setOnClickListener { onClick() }
     }
 
     init {
         orientation = VERTICAL
-        setPadding(d(18), d(14), d(18), d(14))
+        setPadding(d(16), d(12), d(16), d(12))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(27, 29, 34), Color.rgb(17, 19, 23))).apply {
             cornerRadius = d(24).toFloat(); setStroke(d(1), Color.rgb(44, 47, 54))
         }
         val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(TextView(context).apply {
-            text = "DIAGNÓSTICO DO CELULAR"; textSize = 18f; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD
+            text = "DIAGNÓSTICO DO CELULAR"; textSize = 16f; maxLines = 1; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD
         }, LayoutParams(0, -2, 1f))
         pill.textSize = 12f; pill.setTextColor(Color.rgb(204, 204, 204))
         pill.setPadding(d(10), d(5), d(10), d(5))
@@ -181,7 +181,7 @@ class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayou
         pill.setOnClickListener { onClose() }
         head.addView(pill)
         addView(head)
-        addView(View(context).apply { setBackgroundColor(orange) }, LayoutParams(d(80), d(2)).apply { topMargin = d(8) })
+        addView(View(context).apply { setBackgroundColor(orange) }, LayoutParams(d(80), d(2)).apply { topMargin = d(6) })
 
         addView(sec("MEMÓRIA"))
         val r1 = LinearLayout(context)
@@ -197,12 +197,14 @@ class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayou
         addView(r2)
 
         addView(sec("SUGESTÕES DA AURA"))
-        addView(suggestion("Desativar apps que você não usa", "Abrir Otimizar ›") {
+        val r3 = LinearLayout(context)
+        r3.addView(suggestion("Desativar apps sem uso", "Abrir Otimizar ›") {
             try {
                 context.startActivity(Intent(context, OptimizeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: Exception) { }
-        })
-        addView(suggestion("Liberar cache dos apps", "Com Shizuku ›") { clearCache() }, LayoutParams(-1, -2).apply { topMargin = d(6) })
+        }, LayoutParams(0, -2, 1f).apply { marginEnd = d(8) })
+        r3.addView(suggestion("Liberar cache dos apps", "Com Shizuku ›") { clearCache() }, LayoutParams(0, -2, 1f))
+        addView(r3)
         cacheInfo.textSize = 12f; cacheInfo.setTextColor(muted); cacheInfo.setPadding(d(4), d(4), 0, 0)
         addView(cacheInfo)
     }
@@ -241,6 +243,11 @@ class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayou
 class AuraTab(context: Context, val aura: AuraCard) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
     private val panel = DiagPanel(context) { show(false) }
+    private val scroll = android.widget.ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(panel)
+    }
     private val button = TextView(context)
     private var open = false
     private val autoClose = Runnable { show(false) }
@@ -248,8 +255,8 @@ class AuraTab(context: Context, val aura: AuraCard) : FrameLayout(context) {
     init {
         setBackgroundColor(Color.BLACK)
         addView(aura, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        panel.visibility = View.GONE
-        addView(panel, LayoutParams(0, LayoutParams.MATCH_PARENT, Gravity.END))
+        scroll.visibility = View.GONE
+        addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, Gravity.END))
         button.text = "📊 Diagnóstico"
         button.textSize = 14f
         button.setTextColor(Color.rgb(221, 221, 221))
@@ -265,7 +272,7 @@ class AuraTab(context: Context, val aura: AuraCard) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        panel.layoutParams = (panel.layoutParams as LayoutParams).apply { width = (w * 0.58f).toInt() }
+        scroll.layoutParams = (scroll.layoutParams as LayoutParams).apply { width = (w * 0.6f).toInt() }
         if (open) aura.translationX = -w * 0.29f
     }
 
@@ -282,6 +289,12 @@ class AuraTab(context: Context, val aura: AuraCard) : FrameLayout(context) {
 
     /** Toques no painel adiam o fechamento automático. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            // toque no botão ou no painel não abre os controles da Mesa
+            val x = ev.x.toInt(); val y = ev.y.toInt()
+            fun hit(v: View) = v.visibility == View.VISIBLE && x >= v.left + v.translationX && x <= v.right + v.translationX && y >= v.top && y <= v.bottom
+            if (hit(button) || hit(scroll)) Touch.claim()
+        }
         if (open && ev.actionMasked == MotionEvent.ACTION_DOWN) {
             handler.removeCallbacks(autoClose); handler.postDelayed(autoClose, 60_000)
         }
@@ -296,16 +309,16 @@ class AuraTab(context: Context, val aura: AuraCard) : FrameLayout(context) {
         if (o) {
             panel.refresh()
             panel.startUpdates()
-            panel.visibility = View.VISIBLE
-            panel.translationX = w * 0.6f
-            panel.alpha = 0f
-            panel.animate().translationX(0f).alpha(1f).setDuration(320).start()
+            scroll.visibility = View.VISIBLE
+            scroll.translationX = w * 0.6f
+            scroll.alpha = 0f
+            scroll.animate().translationX(0f).alpha(1f).setDuration(320).start()
             aura.animate().translationX(-w * 0.29f).setDuration(320).start()
             button.animate().alpha(0f).setDuration(150).withEndAction { button.visibility = View.GONE }.start()
             handler.postDelayed(autoClose, 60_000)
         } else {
             panel.stopUpdates()
-            panel.animate().translationX(w * 0.6f).alpha(0f).setDuration(280).withEndAction { panel.visibility = View.GONE }.start()
+            scroll.animate().translationX(w * 0.6f).alpha(0f).setDuration(280).withEndAction { scroll.visibility = View.GONE }.start()
             aura.animate().translationX(0f).setDuration(300).start()
             button.visibility = View.VISIBLE
             button.animate().alpha(1f).setDuration(200).start()

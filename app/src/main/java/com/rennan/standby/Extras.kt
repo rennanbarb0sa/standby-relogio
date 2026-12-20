@@ -35,7 +35,10 @@ object News {
         "▶ Ouça cada voz da Aura antes de escolher",
         "🗂️ Ajustes da Mesa recolhidos por assunto",
         "📅 Agendas agrupadas por conta, sem feriados repetidos",
-        "🖼️ Fotos tiradas em pé agora aparecem em pé no porta-retrato"
+        "🖼️ Fotos tiradas em pé agora aparecem em pé no porta-retrato",
+        "📞 Ligação na Mesa sem o aviso do Android por cima (com Shizuku) e botões com o desenho do telefone",
+        "🔔 Notificações da Mesa no canto superior esquerdo",
+        "📊 Painel de diagnóstico compacto, sem abrir as abas ao tocar"
     )
 }
 
