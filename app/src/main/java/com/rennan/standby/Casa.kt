@@ -556,6 +556,14 @@ object CasaTools {
             if (c.pcMac.isNotBlank()) arr.put(fn("pc_ligar",
                 "Liga o PC (${c.pcName}) pela rede (Wake-on-LAN). Execute direto."))
         }
+        arr.put(fn("navegar",
+            "Abre o GPS (${if (Prefs(ctx).carNav == "maps") "Google Maps" else "Waze"}) com a rota para um lugar, na hora, sem pedir confirmação. " +
+                "Use quando pedirem para ir, levar, navegar ou abrir um lugar no Waze/mapa. Passe o endereço completo " +
+                "(nome do lugar + rua + cidade) se você souber, por exemplo da pesquisa que acabou de fazer.",
+            JSONObject()
+                .put("destino", str("Endereço ou nome do lugar com a cidade, ex.: Pizzaria X, Av. Y, Macapá"))
+                .put("app", str("Qual GPS, só se o usuário disser", listOf("waze", "maps"))),
+            listOf("destino")))
         arr.put(fn("diagnostico_celular",
             "Mostra na tela o diagnóstico do celular (RAM, armazenamento, bateria, temperatura) e devolve os números. " +
                 "Use quando perguntarem como está o celular, memória, espaço, bateria ou temperatura. Para fechar o painel, acao=fechar.",
@@ -599,6 +607,7 @@ object CasaTools {
             "tv" -> tv(ctx, args)
             "pc_ligar" -> { Pc.wake(CasaPrefs(ctx)); Result(JSONObject().put("ok", true).put("aviso", "sinal enviado; o PC leva uns segundos para ligar"), "🖥️ ${CasaPrefs(ctx).pcName}\nLigando…") }
             "tocar_musica" -> music(ctx, args)
+            "navegar" -> navigate(ctx, args)
             "diagnostico_celular" -> {
                 val open = args.optString("acao", "abrir") != "fechar"
                 AuraUi.diag?.invoke(open)
@@ -609,6 +618,32 @@ object CasaTools {
         }
     } catch (e: Exception) {
         Result(JSONObject().put("erro", e.message ?: "falhou"))
+    }
+
+    /** Abre o Waze (ou o Maps) com a rota. No carro, a rota aparece na central pelo Android Auto. */
+    private fun navigate(ctx: Context, a: JSONObject): Result {
+        val dest = a.optString("destino").trim()
+        if (dest.isEmpty()) return Result(JSONObject().put("erro", "faltou o destino"))
+        val q = Uri.encode(dest)
+        val useMaps = (a.optString("app").ifBlank { Prefs(ctx).carNav }) == "maps"
+        val pm = ctx.packageManager
+        val waze = Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?q=$q&navigate=yes"))
+            .setPackage("com.waze").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val maps = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q"))
+            .setPackage("com.google.android.apps.maps").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?q=$q&navigate=yes")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val order = if (useMaps) listOf(maps, waze, web) else listOf(waze, maps, web)
+        val chosen = order.firstOrNull { it.resolveActivity(pm) != null }
+            ?: return Result(JSONObject().put("erro", "não achei o Waze nem o Maps no celular"))
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+            if (ctx is Activity && km?.isKeyguardLocked == true) {
+                try { km.requestDismissKeyguard(ctx, null) } catch (e: Exception) { }
+            }
+            try { ctx.startActivity(chosen) } catch (e: Exception) { }
+        }
+        val app = if (chosen === maps) "Maps" else "Waze"
+        return Result(JSONObject().put("ok", true).put("abrindo", app).put("destino", dest), "🧭 $app\n$dest")
     }
 
     private fun music(ctx: Context, a: JSONObject): Result {

@@ -251,6 +251,7 @@ class ChargeService : Service(), SensorEventListener {
         fun openClock(ctx: Context, wake: Boolean = true) {
             val p = Prefs(ctx)
             if (!p.autoOpen || !canOpen(ctx)) return
+            if (p.carNoMesa && CarService.running) return // no carro, a Mesa não abre
             val i = Intent(ctx, ClockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(ClockActivity.EXTRA_FROM_CHARGER, true)

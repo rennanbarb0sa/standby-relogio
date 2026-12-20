@@ -30,15 +30,11 @@ import java.util.Locale
 object News {
     /** O que aparece depois de atualizar (a primeira linha é o título). */
     val current = listOf(
-        "Novidades da 3.7",
-        "✨ A Aura ganhou uma tela só dela; toque em 📊 Diagnóstico (ou pergunte \"como está o celular?\") para ver RAM, armazenamento, bateria e temperatura",
-        "▶ Ouça cada voz da Aura antes de escolher",
-        "🗂️ Ajustes da Mesa recolhidos por assunto",
-        "📅 Agendas agrupadas por conta, sem feriados repetidos",
-        "🖼️ Fotos tiradas em pé agora aparecem em pé no porta-retrato",
-        "📞 Ligação na Mesa sem o aviso do Android por cima (com Shizuku) e botões com o desenho do telefone",
-        "🔔 Notificações da Mesa no canto superior esquerdo",
-        "📊 Painel de diagnóstico compacto, sem abrir as abas ao tocar"
+        "Novidades da 3.8",
+        "🚗 Modo Carro: a Aura liga sozinha no Bluetooth do carro, ouve \"Aura\" e fala pelo som do carro (Ajustes da Mesa → 🚗 Modo Carro)",
+        "🔎 A Aura pesquisa no Google: tempo, se um lugar está aberto, endereço, notícias",
+        "🧭 \"Me leva até lá\": abre o Waze (ou o Maps) com a rota",
+        "📊 Diagnóstico novo: ícones de bateria, temperatura e aquecimento, e limpeza de cache em tempo real"
     )
 }
 

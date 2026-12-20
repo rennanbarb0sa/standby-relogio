@@ -68,6 +68,8 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
     @Volatile private var endAfterTurn = false
 
     val active get() = running
+    /** No carro: respostas bem curtas, ele está dirigindo. */
+    var carMode = false
 
     fun start() {
         if (running) return
@@ -125,8 +127,13 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
     private fun setupMessage(): JSONObject {
         val now = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy, HH:mm", Locale("pt", "BR")).format(Calendar.getInstance().time)
         val system = "Você é a Aura, assistente pessoal por voz. Fale sempre em português do Brasil, " +
-            "com frases curtas e naturais, porque a conversa é por voz. Você está na tela de mesa do celular " +
-            "(enquanto ele carrega). Agora é $now, em Macapá (AP). Se não souber algo atual, diga que não sabe." +
+            "com frases curtas e naturais, porque a conversa é por voz. " +
+            (if (carMode) "Você está no carro: o usuário está dirigindo, então responda em no máximo duas frases curtas, " +
+                "sem listas, e quando ele pedir para ir a um lugar use a ferramenta navegar. "
+            else "Você está na tela de mesa do celular (enquanto ele carrega). ") +
+            "Agora é $now, em Macapá (AP). Para qualquer informação atual (previsão do tempo, se um lugar está aberto, " +
+            "horários, endereços, telefones, notícias, resultados), use a pesquisa do Google antes de responder, " +
+            "e lembre do endereço do lugar caso ele peça para ir até lá." +
             CasaTools.summary(ctx)
         val decl = try { CasaTools.declarations(ctx) } catch (e: Exception) { JSONArray() }
         return JSONObject().put("setup", JSONObject()
@@ -137,7 +144,8 @@ class AuraSession(private val ctx: Context, private val ui: Listener) {
                     .put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", prefs.auraVoice)))))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("outputAudioTranscription", JSONObject())
-            .apply { if (decl.length() > 0) put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decl))) })
+            .put("tools", JSONArray().put(JSONObject().put("googleSearch", JSONObject()))
+                .apply { if (decl.length() > 0) put(JSONObject().put("functionDeclarations", decl)) }))
     }
 
     /** A Aura pediu para usar uma ferramenta (aparelhos da casa): executa e devolve o resultado. */

@@ -67,6 +67,19 @@ object Shz {
         }
     }
 
+    /** Roda um comando e entrega cada linha da saída assim que ela sai (para mostrar o progresso). */
+    fun stream(cmd: String, onLine: (String) -> Unit): Int {
+        return try {
+            val m = Shizuku::class.java.getDeclaredMethod(
+                "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java
+            )
+            m.isAccessible = true
+            val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+            p.inputStream.bufferedReader().forEachLine { onLine(it) }
+            p.waitFor()
+        } catch (e: Throwable) { -1 }
+    }
+
     /** Roda um comando com a permissão do ADB. Retorna (código de saída, texto). */
     fun exec(cmd: String): Pair<Int, String> {
         return try {

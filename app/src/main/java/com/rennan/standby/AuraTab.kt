@@ -99,139 +99,288 @@ object Diag {
     }
 }
 
-/** Painel "Diagnóstico do celular". */
+/** Ícones desenhados (bateria, termômetro, chama). */
+private class StatIcon(context: Context, private val kind: Int) : View(context) {
+    var level = 0f          // bateria 0..1
+    var charging = false
+    var color = Color.rgb(242, 166, 90)
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: android.graphics.Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val sw = h * 0.09f
+        p.color = color; p.strokeWidth = sw; p.strokeCap = android.graphics.Paint.Cap.ROUND
+        when (kind) {
+            0 -> { // bateria
+                val bw = w * 0.84f; val bh = h * 0.62f; val top = (h - bh) / 2
+                p.style = android.graphics.Paint.Style.STROKE
+                c.drawRoundRect(sw, top, bw, top + bh, bh * 0.25f, bh * 0.25f, p)
+                p.style = android.graphics.Paint.Style.FILL
+                c.drawRoundRect(bw + sw * 0.6f, top + bh * 0.3f, w - sw * 0.2f, top + bh * 0.7f, sw, sw, p)
+                val inner = bw - sw * 3
+                c.drawRoundRect(sw * 2.2f, top + sw * 1.2f, sw * 2.2f + inner * level.coerceIn(0.05f, 1f), top + bh - sw * 1.2f, sw, sw, p)
+                if (charging) {
+                    p.color = Color.rgb(29, 32, 38)
+                    val cx = (sw + bw) / 2; val cy = h / 2; val s = bh * 0.38f
+                    val path = android.graphics.Path().apply {
+                        moveTo(cx + s * 0.25f, cy - s); lineTo(cx - s * 0.45f, cy + s * 0.12f); lineTo(cx, cy + s * 0.12f)
+                        lineTo(cx - s * 0.25f, cy + s); lineTo(cx + s * 0.45f, cy - s * 0.12f); lineTo(cx, cy - s * 0.12f); close()
+                    }
+                    c.drawPath(path, p)
+                }
+            }
+            1 -> { // termômetro
+                val cx = w / 2; val r = h * 0.2f
+                p.style = android.graphics.Paint.Style.STROKE
+                c.drawRoundRect(cx - r * 0.6f, sw, cx + r * 0.6f, h - r * 2, r * 0.6f, r * 0.6f, p)
+                p.style = android.graphics.Paint.Style.FILL
+                c.drawCircle(cx, h - r * 1.1f, r, p)
+                c.drawRect(cx - sw * 0.6f, h * 0.38f, cx + sw * 0.6f, h - r * 1.5f, p)
+            }
+            else -> { // chama
+                p.style = android.graphics.Paint.Style.STROKE
+                val path = android.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.05f)
+                    cubicTo(w * 0.58f, h * 0.3f, w * 0.88f, h * 0.42f, w * 0.85f, h * 0.66f)
+                    cubicTo(w * 0.82f, h * 0.9f, w * 0.62f, h * 0.97f, w * 0.5f, h * 0.97f)
+                    cubicTo(w * 0.3f, h * 0.97f, w * 0.14f, h * 0.84f, w * 0.15f, h * 0.64f)
+                    cubicTo(w * 0.16f, h * 0.48f, w * 0.28f, h * 0.38f, w * 0.33f, h * 0.32f)
+                    cubicTo(w * 0.35f, h * 0.44f, w * 0.4f, h * 0.5f, w * 0.47f, h * 0.52f)
+                    cubicTo(w * 0.45f, h * 0.35f, w * 0.44f, h * 0.2f, w * 0.5f, h * 0.05f)
+                    close()
+                }
+                c.drawPath(path, p)
+            }
+        }
+    }
+}
+
+/** Painel "Diagnóstico do celular": duas fileiras de três quadros + sugestões. */
 class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayout(context) {
     private val orange = Color.rgb(242, 166, 90)
+    private val green = Color.rgb(123, 224, 142)
+    private val yellow = Color.rgb(240, 200, 90)
+    private val red = Color.rgb(255, 110, 100)
     private val muted = Color.rgb(160, 166, 175)
     private val handler = Handler(Looper.getMainLooper())
-    private val ramV = TextView(context); private val ramS = TextView(context); private val ramBar = Bar(context)
-    private val stoV = TextView(context); private val stoS = TextView(context); private val stoBar = Bar(context)
-    private val batV = TextView(context); private val batS = TextView(context)
-    private val tmpV = TextView(context); private val tmpS = TextView(context)
-    private val thrV = TextView(context); private val thrS = TextView(context)
+
+    private inner class Tile(label: String, icon: StatIcon?, withBar: Boolean) {
+        val value = TextView(context)
+        val info = TextView(context)
+        val bar = Bar(context)
+        val view: LinearLayout = box().apply {
+            val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+            top.addView(small(label), LayoutParams(0, -2, 1f))
+            if (icon != null) top.addView(icon, LayoutParams(d(if (icon === batIcon) 22 else 14), d(16)))
+            addView(top)
+            value.textSize = 17f; value.setTextColor(Color.WHITE); value.maxLines = 1
+            value.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            value.includeFontPadding = false; value.setPadding(0, d(3), 0, d(2))
+            info.textSize = 10.5f; info.setTextColor(muted); info.maxLines = 1
+            info.ellipsize = android.text.TextUtils.TruncateAt.END
+            addView(value); addView(info)
+            if (withBar) addView(bar, LayoutParams(-1, d(4)).apply { topMargin = d(5) })
+        }
+    }
+
+    private class Bar(context: Context) : View(context) {
+        var pct = 0f
+        var c1 = Color.rgb(242, 166, 90)
+        var c2 = Color.rgb(242, 166, 90)
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: android.graphics.Canvas) {
+            val r = height / 2f
+            p.shader = null
+            p.color = Color.rgb(48, 51, 59); c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, p)
+            val end = width * pct.coerceIn(0f, 1f)
+            if (end <= 0f) return
+            p.shader = android.graphics.LinearGradient(0f, 0f, end, 0f, c1, c2, android.graphics.Shader.TileMode.CLAMP)
+            c.drawRoundRect(0f, 0f, end, height.toFloat(), r, r, p)
+        }
+    }
+
+    private val batIcon = StatIcon(context, 0)
+    private val thermIcon = StatIcon(context, 1)
+    private val flameIcon = StatIcon(context, 2)
+    private val ram = Tile("RAM", null, true)
+    private val sto = Tile("Armazenamento", null, true)
+    private val bat = Tile("Bateria", batIcon, true)
+    private val tmp = Tile("Temperatura", thermIcon, true)
+    private val thr = Tile("Aquecimento", flameIcon, false)
+    private val upd = Tile("Atualizado", null, false)
     private val pill = TextView(context)
+    private val cacheTitle = TextView(context)
     private val cacheInfo = TextView(context)
+    private val cacheBar = Bar(context)
+    private lateinit var cacheCard: LinearLayout
+    @Volatile private var cleaning = false
     private val tick = object : Runnable {
         override fun run() { refresh(); handler.postDelayed(this, 3000) }
     }
 
     private fun d(v: Int) = dp(context, v)
 
-    private class Bar(context: Context) : View(context) {
-        var pct = 0f
-        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(c: android.graphics.Canvas) {
-            val r = height / 2f
-            p.color = Color.rgb(48, 51, 59); c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, p)
-            p.color = Color.rgb(242, 166, 90); c.drawRoundRect(0f, 0f, width * pct.coerceIn(0f, 1f), height.toFloat(), r, r, p)
-        }
-    }
-
     private fun box(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(d(10), d(7), d(10), d(8))
         background = GradientDrawable().apply {
-            setColor(Color.rgb(29, 32, 38)); cornerRadius = d(14).toFloat(); setStroke(d(1), Color.rgb(48, 51, 59))
+            setColor(Color.rgb(29, 32, 38)); cornerRadius = d(12).toFloat(); setStroke(d(1), Color.rgb(48, 51, 59))
         }
     }
 
-    private fun small(t: String) = TextView(context).apply { text = t; textSize = 11f; setTextColor(muted) }
-    private fun sec(t: String) = TextView(context).apply {
-        text = t; textSize = 13f; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, d(8), 0, d(5))
+    private fun small(t: String) = TextView(context).apply { text = t; textSize = 10.5f; setTextColor(muted); maxLines = 1 }
+
+    private fun row(vararg tiles: Tile) = LinearLayout(context).apply {
+        tiles.forEachIndexed { i, t ->
+            addView(t.view, LayoutParams(0, -1, 1f).apply { if (i < tiles.size - 1) marginEnd = d(8) })
+        }
     }
 
-    private fun stat(label: String, v: TextView, s: TextView, bar: View? = null): LinearLayout {
-        val b = box()
-        b.addView(small(label))
-        v.textSize = 19f; v.setTextColor(Color.WHITE); v.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        v.maxLines = 1; v.includeFontPadding = false; v.setPadding(0, d(3), 0, d(2))
-        s.textSize = 11f; s.setTextColor(muted); s.maxLines = 1; s.ellipsize = android.text.TextUtils.TruncateAt.END
-        b.addView(v); b.addView(s)
-        if (bar != null) b.addView(bar, LayoutParams(-1, d(4)).apply { topMargin = d(5) })
-        return b
-    }
-
-    private fun suggestion(text: String, action: String, onClick: () -> Unit): View = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
+    private fun suggestion(title: TextView, action: String, onClick: () -> Unit): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(d(12), d(8), d(12), d(8))
         background = GradientDrawable().apply {
             setColor(Color.rgb(29, 32, 38)); cornerRadius = d(12).toFloat(); setStroke(d(1), Color.rgb(48, 51, 59))
         }
-        addView(TextView(context).apply { this.text = text; textSize = 13f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        addView(TextView(context).apply { this.text = action; textSize = 11f; setTextColor(orange) })
+        title.textSize = 13f; title.setTextColor(Color.WHITE); title.maxLines = 1
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        addView(title)
+        addView(TextView(context).apply { text = action; textSize = 10.5f; setTextColor(orange); maxLines = 1 })
         setOnClickListener { onClick() }
     }
 
     init {
         orientation = VERTICAL
-        setPadding(d(16), d(12), d(16), d(12))
+        setPadding(d(14), d(11), d(14), d(12))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(27, 29, 34), Color.rgb(17, 19, 23))).apply {
-            cornerRadius = d(24).toFloat(); setStroke(d(1), Color.rgb(44, 47, 54))
+            cornerRadius = d(22).toFloat(); setStroke(d(1), Color.rgb(44, 47, 54))
         }
         val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(TextView(context).apply {
-            text = "DIAGNÓSTICO DO CELULAR"; textSize = 16f; maxLines = 1; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD
+            text = "DIAGNÓSTICO DO CELULAR"; textSize = 15f; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD; maxLines = 1
         }, LayoutParams(0, -2, 1f))
-        pill.textSize = 12f; pill.setTextColor(Color.rgb(204, 204, 204))
-        pill.setPadding(d(10), d(5), d(10), d(5))
-        pill.background = GradientDrawable().apply { cornerRadius = d(14).toFloat(); setStroke(d(1), Color.rgb(58, 61, 69)) }
+        pill.textSize = 11f; pill.setTextColor(Color.rgb(204, 204, 204))
+        pill.setPadding(d(10), d(4), d(10), d(4))
+        pill.background = GradientDrawable().apply { cornerRadius = d(12).toFloat(); setStroke(d(1), Color.rgb(58, 61, 69)) }
         pill.contentDescription = "Fechar o diagnóstico"
         pill.setOnClickListener { onClose() }
         head.addView(pill)
         addView(head)
-        addView(View(context).apply { setBackgroundColor(orange) }, LayoutParams(d(80), d(2)).apply { topMargin = d(6) })
+        addView(View(context).apply { setBackgroundColor(orange) }, LayoutParams(d(70), d(2)).apply { topMargin = d(5); bottomMargin = d(9) })
 
-        addView(sec("MEMÓRIA"))
-        val r1 = LinearLayout(context)
-        r1.addView(stat("RAM", ramV, ramS, ramBar), LayoutParams(0, -2, 1f).apply { marginEnd = d(8) })
-        r1.addView(stat("Armazenamento", stoV, stoS, stoBar), LayoutParams(0, -2, 1f))
-        addView(r1)
+        addView(row(ram, sto, bat))
+        addView(row(tmp, thr, upd), LayoutParams(-1, -2).apply { topMargin = d(8) })
 
-        addView(sec("BATERIA & TEMPERATURA"))
-        val r2 = LinearLayout(context)
-        r2.addView(stat("Bateria", batV, batS), LayoutParams(0, -2, 1f).apply { marginEnd = d(8) })
-        r2.addView(stat("Temperatura", tmpV, tmpS), LayoutParams(0, -2, 1f).apply { marginEnd = d(8) })
-        r2.addView(stat("Aquecimento", thrV, thrS), LayoutParams(0, -2, 1f))
-        addView(r2)
-
-        addView(sec("SUGESTÕES DA AURA"))
+        addView(TextView(context).apply {
+            text = "SUGESTÕES DA AURA"; textSize = 11f; setTextColor(orange); typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, d(9), 0, d(5))
+        })
         val r3 = LinearLayout(context)
-        r3.addView(suggestion("Desativar apps sem uso", "Abrir Otimizar ›") {
+        r3.addView(suggestion(TextView(context).apply { text = "Desativar apps sem uso" }, "Abrir Otimizar ›") {
             try {
                 context.startActivity(Intent(context, OptimizeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: Exception) { }
-        }, LayoutParams(0, -2, 1f).apply { marginEnd = d(8) })
-        r3.addView(suggestion("Liberar cache dos apps", "Com Shizuku ›") { clearCache() }, LayoutParams(0, -2, 1f))
+        }, LayoutParams(0, -1, 1f).apply { marginEnd = d(8) })
+        cacheTitle.text = "Liberar cache dos apps"
+        cacheCard = suggestion(cacheTitle, "", { clearCache() })
+        cacheInfo.textSize = 10.5f; cacheInfo.setTextColor(orange); cacheInfo.maxLines = 1
+        cacheInfo.ellipsize = android.text.TextUtils.TruncateAt.END
+        cacheInfo.text = "Com Shizuku ›"
+        cacheCard.removeViewAt(1)
+        cacheCard.addView(cacheInfo)
+        cacheBar.visibility = View.GONE
+        cacheCard.addView(cacheBar, LayoutParams(-1, d(4)).apply { topMargin = d(5) })
+        r3.addView(cacheCard, LayoutParams(0, -1, 1f))
         addView(r3)
-        cacheInfo.textSize = 12f; cacheInfo.setTextColor(muted); cacheInfo.setPadding(d(4), d(4), 0, 0)
-        addView(cacheInfo)
     }
 
+    /** Se faltar altura na tela, o painel diminui até caber. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val avail = (parent as? View)?.height ?: 0
+        if (avail > 0 && measuredHeight > avail) {
+            val s = avail.toFloat() / measuredHeight
+            scaleX = s; scaleY = s; pivotX = measuredWidth.toFloat(); pivotY = measuredHeight / 2f
+        } else { scaleX = 1f; scaleY = 1f }
+    }
+
+    /** Limpa o cache app por app, mostrando o progresso. */
     private fun clearCache() {
-        if (!Shz.granted()) { cacheInfo.text = "Abra o Shizuku e permita o Tempus para liberar o cache."; return }
-        cacheInfo.text = "Liberando…"
+        if (cleaning) return
+        if (!Shz.granted()) { cacheInfo.text = "Abra o Shizuku e permita o Tempus"; return }
+        cleaning = true
+        cacheCard.background = GradientDrawable().apply {
+            setColor(Color.rgb(29, 32, 38)); cornerRadius = d(12).toFloat(); setStroke(d(1), orange)
+        }
+        cacheBar.visibility = View.VISIBLE; cacheBar.pct = 0f
+        cacheInfo.text = "Preparando…"
         Thread {
-            val before = Diag.snap(context).stoUsed
+            val pm = context.packageManager
+            val start = Diag.snap(context).stoUsed
+            val list = Shz.exec("pm list packages").second.lines().map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }
+            var done = 0
+            // um só processo para todos os apps; cada linha "P pacote" avisa qual está sendo limpo
+            val script = list.joinToString("; ") { "echo P $it; pm clear --cache-only $it >/dev/null 2>&1" }
+            var lastUi = 0L
+            Shz.stream(script) { line ->
+                if (!line.startsWith("P ")) return@stream
+                done++
+                val pkg = line.removePrefix("P ")
+                val now = System.currentTimeMillis()
+                if (now - lastUi < 120 && done < list.size) return@stream
+                lastUi = now
+                val name = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+                val freed = (start - Diag.snap(context).stoUsed).coerceAtLeast(0)
+                handler.post {
+                    cacheTitle.text = "Limpando: $name"
+                    cacheInfo.text = "$done de ${list.size} apps · ${mb(freed)} liberados"
+                    cacheBar.pct = done.toFloat() / list.size.coerceAtLeast(1); cacheBar.invalidate()
+                    refresh()
+                }
+            }
+            // complemento: pede ao sistema para liberar o que sobrou de cache
             try { Shz.exec("pm trim-caches 999G") } catch (e: Exception) { }
-            val freed = (before - Diag.snap(context).stoUsed).coerceAtLeast(0)
-            handler.post { cacheInfo.text = "Liberado: ${Diag.gb(freed)}"; refresh() }
+            val freed = (start - Diag.snap(context).stoUsed).coerceAtLeast(0)
+            handler.post {
+                cleaning = false
+                cacheTitle.text = "Cache liberado ✓"
+                cacheInfo.text = "${mb(freed)} liberados · toque para limpar de novo"
+                cacheBar.pct = 1f; cacheBar.invalidate()
+                cacheCard.background = GradientDrawable().apply {
+                    setColor(Color.rgb(29, 32, 38)); cornerRadius = d(12).toFloat(); setStroke(d(1), Color.rgb(48, 51, 59))
+                }
+                refresh()
+            }
         }.start()
     }
 
+    private fun mb(b: Long) = if (b >= 1_000_000_000) Diag.gb(b) else "${b / 1_000_000} MB"
+
     fun refresh() {
         val s = Diag.snap(context)
-        ramV.text = Diag.gb(s.ramUsed)
-        ramS.text = "/ ${Diag.gbInt(s.ramTotal)} · ${s.ramUsed * 100 / s.ramTotal.coerceAtLeast(1)}% em uso"
-        ramBar.pct = s.ramUsed.toFloat() / s.ramTotal.coerceAtLeast(1); ramBar.invalidate()
-        stoV.text = Diag.gb(s.stoUsed).replace(",0 ", " ")
-        stoS.text = "/ ${Diag.gbInt(s.stoTotal)} · ${100 - s.stoUsed * 100 / s.stoTotal.coerceAtLeast(1)}% livre"
-        stoBar.pct = s.stoUsed.toFloat() / s.stoTotal.coerceAtLeast(1); stoBar.invalidate()
-        batV.text = "${s.battery}%"; batS.text = if (s.charging) "· carregando" else ""
-        tmpV.text = String.format(Locale("pt", "BR"), "%.0f°C", s.tempC); tmpS.text = "(${Diag.tempName(s.tempC)})"
-        val (tn, ts) = Diag.thermalName(s.thermal); thrV.text = tn; thrS.text = "· $ts"
-        pill.text = (if (Prefs(context).auraKey.isNotBlank()) "● Aura · Online" else "● Aura · sem chave") + "   ✕"
+        val ramPct = (s.ramUsed * 100 / s.ramTotal.coerceAtLeast(1)).toInt()
+        ram.value.text = Diag.gb(s.ramUsed)
+        ram.info.text = "de ${Diag.gbInt(s.ramTotal)} · $ramPct%"
+        ram.bar.pct = ramPct / 100f; ram.bar.invalidate()
+        val free = 100 - (s.stoUsed * 100 / s.stoTotal.coerceAtLeast(1)).toInt()
+        sto.value.text = Diag.gb(s.stoUsed)
+        sto.info.text = "de ${Diag.gbInt(s.stoTotal)} · $free% livre" + if (cleaning) " ↓" else ""
+        sto.bar.pct = 1f - free / 100f; sto.bar.invalidate()
+        bat.value.text = "${s.battery}%"
+        bat.info.text = if (s.charging) "carregando" else "na bateria"
+        bat.bar.pct = s.battery / 100f; bat.bar.invalidate()
+        batIcon.level = s.battery / 100f; batIcon.charging = s.charging
+        batIcon.color = if (s.battery <= 15 && !s.charging) red else orange; batIcon.invalidate()
+        tmp.value.text = String.format(Locale("pt", "BR"), "%.0f°C", s.tempC)
+        tmp.info.text = Diag.tempName(s.tempC)
+        val tf = ((s.tempC - 25f) / 20f).coerceIn(0.05f, 1f)
+        tmp.bar.pct = tf; tmp.bar.c1 = green; tmp.bar.c2 = if (s.tempC >= 42) red else orange; tmp.bar.invalidate()
+        thermIcon.color = if (s.tempC >= 42) red else if (s.tempC >= 38) yellow else orange; thermIcon.invalidate()
+        val (tn, ts) = Diag.thermalName(s.thermal)
+        val tc = when { s.thermal <= 1 -> green; s.thermal == 2 -> yellow; else -> red }
+        thr.value.text = tn; thr.value.setTextColor(tc); thr.info.text = ts
+        flameIcon.color = tc; flameIcon.invalidate()
+        upd.value.text = "agora"; upd.info.text = "a cada 3 s"
+        pill.text = (if (Prefs(context).auraKey.isNotBlank()) "● Online" else "● sem chave") + "   ✕"
     }
 
     fun startUpdates() { handler.removeCallbacks(tick); handler.post(tick) }
@@ -243,10 +392,8 @@ class DiagPanel(context: Context, private val onClose: () -> Unit) : LinearLayou
 class AuraTab(context: Context, val aura: AuraCard) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
     private val panel = DiagPanel(context) { show(false) }
-    private val scroll = android.widget.ScrollView(context).apply {
-        isVerticalScrollBarEnabled = false
-        overScrollMode = View.OVER_SCROLL_NEVER
-        addView(panel)
+    private val scroll = FrameLayout(context).apply {
+        addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
     }
     private val button = TextView(context)
     private var open = false

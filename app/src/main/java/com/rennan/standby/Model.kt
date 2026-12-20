@@ -159,6 +159,31 @@ class Prefs(ctx: Context) {
     var auraVoice: String
         get() = sp.getString("auraVoice", "Kore") ?: "Kore"
         set(v) { sp.edit().putString("auraVoice", v).apply() }
+    // ---- Modo Carro ----
+    var carMode: Boolean
+        get() = sp.getBoolean("carMode", false)
+        set(v) { sp.edit().putBoolean("carMode", v).apply() }
+    var carBtAddress: String
+        get() = sp.getString("carBtAddress", "") ?: ""
+        set(v) { sp.edit().putString("carBtAddress", v).apply() }
+    var carBtName: String
+        get() = sp.getString("carBtName", "") ?: ""
+        set(v) { sp.edit().putString("carBtName", v).apply() }
+    var carWake: Boolean
+        get() = sp.getBoolean("carWake", true)
+        set(v) { sp.edit().putBoolean("carWake", v).apply() }
+    var carBubble: Boolean
+        get() = sp.getBoolean("carBubble", true)
+        set(v) { sp.edit().putBoolean("carBubble", v).apply() }
+    var carNoMesa: Boolean
+        get() = sp.getBoolean("carNoMesa", true)
+        set(v) { sp.edit().putBoolean("carNoMesa", v).apply() }
+    var carNav: String
+        get() = sp.getString("carNav", "waze") ?: "waze"
+        set(v) { sp.edit().putString("carNav", v).apply() }
+    var carShort: Boolean
+        get() = sp.getBoolean("carShort", true)
+        set(v) { sp.edit().putBoolean("carShort", v).apply() }
     var pauseHeadsUp: Boolean
         get() = sp.getBoolean("pauseHeadsUp", true)
         set(v) { sp.edit().putBoolean("pauseHeadsUp", v).apply() }

@@ -311,6 +311,30 @@ class MainActivity : Activity() {
         })
         adv.addView(note("Se ela acordar sozinha com outra palavra, deixe só \"aura\". Se não acordar, tente \"ei aura\"."))
 
+        root.addView(header("🚗 Modo Carro"))
+        root.addView(note("A Aura no carro, por voz: liga sozinha quando o celular conecta no Bluetooth do carro. A rota do Waze aparece na central pelo Android Auto; a Aura fala pelo som do carro."))
+        root.addView(toggle("Ligar sozinho no carro", prefs.carMode) { on ->
+            prefs.carMode = on
+            if (on) askCarPermissions()
+        })
+        carBtInfo = note("")
+        root.addView(carBtInfo)
+        root.addView(smallButton("Escolher o Bluetooth do carro") { pickCarBluetooth() })
+        root.addView(toggle("Ouvir \"Aura\" no carro", prefs.carWake) { prefs.carWake = it })
+        root.addView(toggle("Bolinha flutuante (mostra quando ela está ouvindo)", prefs.carBubble) { prefs.carBubble = it })
+        root.addView(toggle("Não abrir a Mesa no carro, mesmo carregando", prefs.carNoMesa) { prefs.carNoMesa = it })
+        root.addView(toggle("Respostas curtas no carro", prefs.carShort) { prefs.carShort = it })
+        root.addView(note("GPS para \"me leva até…\":"))
+        carNavRow = LinearLayout(this)
+        root.addView(carNavRow)
+        buildCarNav()
+        val carBtns = LinearLayout(this)
+        carBtns.addView(smallButton("Testar agora") { askCarPermissions(); CarService.launch(this) })
+        carBtns.addView(smallButton("Desligar") { CarService.stop(this) })
+        root.addView(carBtns)
+        root.addView(note("A música usa o YouTube Music. Para ela acordar pelo nome no carro, a voz em português precisa estar instalada (em ✨ Aura)."))
+        updateCarInfo()
+
         root.addView(header("📏 Regras e permissões"))
         root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))
@@ -342,6 +366,53 @@ class MainActivity : Activity() {
         buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos()
         buildNotifModes(); buildNotifApps(); buildWidgets(); buildVoices()
         collapse(root)
+    }
+
+    private lateinit var carBtInfo: TextView
+    private lateinit var carNavRow: LinearLayout
+
+    private fun updateCarInfo() {
+        carBtInfo.text = if (prefs.carBtAddress.isEmpty()) "Bluetooth do carro: nenhum escolhido"
+            else "Bluetooth do carro: ${prefs.carBtName.ifBlank { prefs.carBtAddress }}"
+    }
+
+    private fun buildCarNav() {
+        carNavRow.removeAllViews()
+        listOf("waze" to "Waze", "maps" to "Google Maps").forEach { (k, label) ->
+            carNavRow.addView(chipView(label, prefs.carNav == k) { prefs.carNav = k; buildCarNav() })
+        }
+    }
+
+    private fun askCarPermissions() {
+        val need = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.RECORD_AUDIO
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+            need += Manifest.permission.BLUETOOTH_CONNECT
+        if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), REQ_MIC)
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun pickCarBluetooth() {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            askCarPermissions()
+            Toast.makeText(this, "Permita \"Dispositivos próximos\" e toque de novo", Toast.LENGTH_LONG).show()
+            return
+        }
+        val bt = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+        val devices = try { bt?.bondedDevices?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
+        if (devices.isEmpty()) { Toast.makeText(this, "Nenhum Bluetooth pareado. Pareie o carro primeiro.", Toast.LENGTH_LONG).show(); return }
+        val names = devices.map { (try { it.name } catch (e: Exception) { null }) ?: it.address }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Qual é o Bluetooth do carro?")
+            .setItems(names.toTypedArray()) { _, i ->
+                prefs.carBtAddress = devices[i].address
+                prefs.carBtName = names[i]
+                if (!prefs.carMode) prefs.carMode = true
+                updateCarInfo()
+                Toast.makeText(this, "Modo Carro liga ao conectar em ${names[i]}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     /** Agrupa cada título com o que vem abaixo dele; toca no título para abrir/fechar (um aberto por vez). */

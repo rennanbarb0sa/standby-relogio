@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "4").toInt()
-        versionName = "3.7." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
+        versionName = "3.8." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
         // só os processadores de celular (deixa o APK menor com o Vosk)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

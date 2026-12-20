@@ -25,7 +25,7 @@ import java.util.zip.ZipInputStream
  * Acorda a Aura pelo nome. O reconhecimento roda no próprio celular (Vosk):
  * nada sai do aparelho até ela acordar. Só funciona com a Mesa aberta.
  */
-class WakeWord(private val ctx: Context, private val onWake: () -> Unit) {
+class WakeWord(private val ctx: Context, private val car: Boolean = false, private val onWake: () -> Unit) {
 
     companion object {
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip"
@@ -84,12 +84,12 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit) {
         .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.ifEmpty { listOf("aura") }
 
     private fun nightBlocked(): Boolean {
-        if (!prefs.wakeDayOnly) return false
+        if (car || !prefs.wakeDayOnly) return false
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return h >= 22 || h < 6
     }
 
-    val canRun get() = prefs.wakeWord && prefs.pageAura && ready(ctx) &&
+    val canRun get() = (if (car) prefs.carWake else prefs.wakeWord && prefs.pageAura) && ready(ctx) &&
         ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
