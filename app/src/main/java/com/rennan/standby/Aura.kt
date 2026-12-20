@@ -436,11 +436,11 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
         })
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         said.setTextColor(Color.argb(230, 255, 255, 255))
-        said.textSize = 14f
+        said.textSize = 18f
         said.gravity = Gravity.CENTER
         said.maxLines = 3
         status.setTextColor(if (useImage) Color.argb(200, 201, 167, 255) else Color.argb(220, 255, 190, 110))
-        status.textSize = 13f
+        status.textSize = 15f
         status.gravity = Gravity.CENTER
         col.addView(said)
         col.addView(status)
@@ -458,7 +458,7 @@ class AuraCard(context: Context) : FrameLayout(context), AuraSession.Listener {
         addView(device, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = dp(context, 14)
         })
-        status.text = "Toque para falar com a Aura"
+        status.text = if (Prefs(context).wakeWord) "Fale \"Aura\" ou toque para falar" else "Toque para falar com a Aura"
         setOnClickListener { if (session.active) session.stop() else { beforeStart?.invoke(); said.text = ""; session.start() } }
         val img = Prefs(context).auraImage
         if (img.isNotEmpty()) Thread {

@@ -83,7 +83,7 @@ class MainActivity : Activity() {
         }, lp(dp(12)))
 
         // ---------- aparência ----------
-        root.addView(header("Aparência"))
+        root.addView(header("🎨 Aparência"))
         root.addView(section("Estilo"))
         styleRow = LinearLayout(this)
         root.addView(hscroll(styleRow))
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
         root.addView(hscroll(themeRow))
 
         // ---------- relógio ----------
-        root.addView(header("Relógio"))
+        root.addView(header("🕘 Relógio"))
         root.addView(toggle("Formato 12h (AM/PM)", prefs.use12h) { prefs.use12h = it })
         root.addView(toggle("Mostrar segundos", prefs.showSeconds) { prefs.showSeconds = it })
         root.addView(toggle("Mostrar data", prefs.showDate) { prefs.showDate = it })
@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         root.addView(hscroll(nightRow))
 
         // ---------- telas extras ----------
-        root.addView(header("Telas extras"))
+        root.addView(header("📱 Telas extras"))
         root.addView(note("Deslize o dedo para o lado no relógio para trocar de tela"))
         root.addView(toggle("Clima de Macapá", prefs.pageWeather) { prefs.pageWeather = it })
         root.addView(toggle("Agenda (mês completo)", prefs.pageAgenda) {
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         root.addView(toggle("Bateria", prefs.pageBattery) { prefs.pageBattery = it })
 
         // ---------- abrir ao carregar ----------
-        root.addView(header("Abrir ao carregar"))
+        root.addView(header("⚡ Abrir ao carregar"))
         root.addView(toggle("Abrir o relógio ao conectar o carregador", prefs.autoOpen) {
             prefs.autoOpen = it
             if (it) {
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
             }
         })
 
-        root.addView(section("Notificações na Mesa"))
+        root.addView(header("🔔 Notificações na Mesa"))
         root.addView(note("Como mostrar (padrão para todos os apps):"))
         notifModeRow = LinearLayout(this)
         root.addView(hscroll(notifModeRow))
@@ -220,14 +220,14 @@ class MainActivity : Activity() {
         notifAppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(notifAppsBox)
 
-        root.addView(section("Widgets na Mesa"))
+        root.addView(header("🧩 Widgets na Mesa"))
         root.addView(note("Widgets da Samsung ou de outros apps, numa tela ao lado do relógio. Use ⌃ ⌄ para trocar."))
         widgetsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(widgetsBox)
         root.addView(smallButton("+ Adicionar widget") { pickWidget() })
 
-        root.addView(section("Aura"))
-        root.addView(note("Sua assistente por voz na Mesa (Gemini Live). Toque nela para falar."))
+        root.addView(header("✨ Aura"))
+        root.addView(note("Sua assistente por voz na Mesa (Gemini Live)."))
         root.addView(toggle("Mostrar a Aura na Mesa", prefs.pageAura) {
             prefs.pageAura = it
             if (it && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -235,39 +235,14 @@ class MainActivity : Activity() {
             }
             updateInfos()
         })
-        val keyField = android.widget.EditText(this).apply {
-            hint = "Chave do Google AI Studio"
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(prefs.auraKey)
-        }
-        root.addView(keyField)
-        root.addView(smallButton("Salvar chave") {
-            prefs.auraKey = keyField.text.toString().trim()
-            Toast.makeText(this, "Chave salva", Toast.LENGTH_SHORT).show()
-            updateInfos()
-        })
-        root.addView(note("Voz:"))
-        voiceRow = LinearLayout(this)
-        root.addView(hscroll(voiceRow))
-        auraInfo = note("")
-        root.addView(auraInfo)
-        val auraBtns = LinearLayout(this)
-        auraBtns.addView(smallButton("Escolher imagem da Aura") { pickImages(REQ_AURA_IMG, false) })
-        auraBtns.addView(smallButton("Usar esfera de luz") { prefs.auraImage = ""; updateInfos() })
-        root.addView(auraBtns)
-        root.addView(section("Acordar pelo nome"))
-        root.addView(note("Fale \"Aura\" com a Mesa aberta e ela começa a ouvir (dá um bipe). O nome é reconhecido no próprio celular; nada vai para a internet até ela acordar."))
-        val wakeInfo = note(if (WakeWord.ready(this)) "Voz em português instalada." else "Na primeira vez, baixa a voz em português (~40 MB).")
+        val wakeInfo = note("")
         root.addView(toggle("Acordar falando \"Aura\"", prefs.wakeWord) { on ->
             prefs.wakeWord = on
             if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             }
             if (on && !WakeWord.ready(this)) {
+                wakeInfo.visibility = View.VISIBLE
                 Thread {
                     try {
                         WakeWord.download(this) { msg -> runOnUiThread { wakeInfo.text = msg } }
@@ -278,8 +253,48 @@ class MainActivity : Activity() {
                 }.start()
             }
         })
+        wakeInfo.visibility = View.GONE
         root.addView(wakeInfo)
-        root.addView(toggle("Só durante o dia (6h às 22h)", prefs.wakeDayOnly) { prefs.wakeDayOnly = it })
+        auraInfo = note("")
+        root.addView(auraInfo)
+        root.addView(note("Voz (toque no ▶ para ouvir):"))
+        voiceRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(voiceRow)
+        root.addView(smallButton("🏠 Aparelhos da Aura (ar, TVs e PC)") {
+            startActivity(android.content.Intent(this, CasaActivity::class.java))
+        })
+
+        // chave e opções avançadas: recolhido dentro da Aura
+        val adv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(8), 0, 0, 0) }
+        val advHead = text("🔑 Chave e avançado  ▸", 16f, Color.WHITE).apply { setPadding(0, dp(16), 0, dp(8)) }
+        advHead.setOnClickListener {
+            val show = adv.visibility != View.VISIBLE
+            adv.visibility = if (show) View.VISIBLE else View.GONE
+            advHead.text = "🔑 Chave e avançado  " + if (show) "▾" else "▸"
+        }
+        root.addView(advHead)
+        root.addView(adv)
+        val keyField = android.widget.EditText(this).apply {
+            hint = "Chave do Google AI Studio"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(prefs.auraKey)
+        }
+        adv.addView(keyField)
+        adv.addView(smallButton("Salvar chave") {
+            prefs.auraKey = keyField.text.toString().trim()
+            Toast.makeText(this, "Chave salva", Toast.LENGTH_SHORT).show()
+            updateInfos()
+        })
+        adv.addView(note("Modelo: ${prefs.auraModel}"))
+        val auraBtns = LinearLayout(this)
+        auraBtns.addView(smallButton("Escolher imagem da Aura") { pickImages(REQ_AURA_IMG, false) })
+        auraBtns.addView(smallButton("Usar esfera de luz") { prefs.auraImage = ""; updateInfos() })
+        adv.addView(auraBtns)
+        adv.addView(toggle("Acordar só durante o dia (6h às 22h)", prefs.wakeDayOnly) { prefs.wakeDayOnly = it })
         val wakeField = android.widget.EditText(this).apply {
             hint = "Palavras que acordam (separe por vírgula)"
             setHintTextColor(Color.GRAY)
@@ -288,16 +303,14 @@ class MainActivity : Activity() {
             isSingleLine = true
             setText(prefs.wakeWords)
         }
-        root.addView(wakeField)
-        root.addView(smallButton("Salvar palavras") {
+        adv.addView(wakeField)
+        adv.addView(smallButton("Salvar palavras") {
             prefs.wakeWords = wakeField.text.toString().trim().ifEmpty { "aura" }
             Toast.makeText(this, "Palavras salvas", Toast.LENGTH_SHORT).show()
         })
-        root.addView(note("Se ela acordar sozinha com outra palavra, deixe só \"aura\". Se não acordar, tente \"ei aura\"."))
-        root.addView(smallButton("🏠 Aparelhos da Aura (ar, TVs e PC)") {
-            startActivity(android.content.Intent(this, CasaActivity::class.java))
-        })
+        adv.addView(note("Se ela acordar sozinha com outra palavra, deixe só \"aura\". Se não acordar, tente \"ei aura\"."))
 
+        root.addView(header("📏 Regras e permissões"))
         root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))
         root.addView(toggle("Só com o celular deitado na horizontal", prefs.ruleLandscape) { prefs.ruleLandscape = it })
@@ -327,6 +340,35 @@ class MainActivity : Activity() {
 
         buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos()
         buildNotifModes(); buildNotifApps(); buildWidgets(); buildVoices()
+        collapse(root)
+    }
+
+    /** Agrupa cada título com o que vem abaixo dele; toca no título para abrir/fechar (um aberto por vez). */
+    private fun collapse(root: LinearLayout) {
+        val all = (0 until root.childCount).map { root.getChildAt(it) }
+        root.removeAllViews()
+        val groups = mutableListOf<Pair<TextView, LinearLayout>>()
+        var body: LinearLayout? = null
+        for (v in all) {
+            val title = v.tag as? String
+            if (v is TextView && title != null && title.startsWith("hdr:")) {
+                val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+                root.addView(v); root.addView(b)
+                groups += v to b
+                body = b
+            } else if (body != null) body.addView(v) else root.addView(v)
+        }
+        fun label(t: TextView, open: Boolean) {
+            t.text = (t.tag as String).removePrefix("hdr:") + "   " + if (open) "▾" else "▸"
+        }
+        for ((t, b) in groups) {
+            label(t, false)
+            t.setOnClickListener {
+                val open = b.visibility != View.VISIBLE
+                for ((t2, b2) in groups) { b2.visibility = View.GONE; label(t2, false) }
+                if (open) { b.visibility = View.VISIBLE; label(t, true) }
+            }
+        }
     }
 
     override fun onResume() {
@@ -368,10 +410,13 @@ class MainActivity : Activity() {
         photoInfo.text = if (n == 0) "Nenhuma foto escolhida" else "$n foto(s) escolhida(s) · troca a cada 1 minuto"
         glassInfo.text = if (prefs.glassPhoto.isEmpty()) "Usando degradê da cor escolhida" else "Usando uma foto sua"
         if (::auraInfo.isInitialized) {
-            val key = if (prefs.auraKey.isBlank()) "⚠️ falta a chave" else "✅ chave salva"
-            val mic = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "✅ microfone" else "⚠️ falta permitir o microfone"
-            val img = if (prefs.auraImage.isBlank()) "esfera de luz" else "imagem sua"
-            auraInfo.text = "$key · $mic · $img · modelo ${prefs.auraModel}"
+            // só aparece quando falta alguma coisa
+            val issues = mutableListOf<String>()
+            if (prefs.auraKey.isBlank()) issues += "⚠️ falta a chave (em Chave e avançado)"
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) issues += "⚠️ falta permitir o microfone"
+            if (prefs.auraImage.isNotBlank()) issues += "usando uma imagem sua no lugar da esfera"
+            auraInfo.text = issues.joinToString("\n")
+            auraInfo.visibility = if (issues.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
@@ -659,8 +704,34 @@ class MainActivity : Activity() {
 
     private fun buildVoices() {
         voiceRow.removeAllViews()
-        listOf("Kore", "Aoede", "Leda", "Zephyr", "Puck", "Charon").forEach { v ->
-            voiceRow.addView(chipView(v, prefs.auraVoice == v) { prefs.auraVoice = v; buildVoices() })
+        listOf(
+            "Kore" to "firme e clara", "Aoede" to "leve e suave", "Leda" to "jovem e animada",
+            "Zephyr" to "luminosa e calma", "Puck" to "masculina, animada", "Charon" to "masculina, informativa",
+        ).forEach { (v, desc) ->
+            val sel = prefs.auraVoice == v
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(12), dp(8))
+                background = rounded(if (sel) Color.rgb(58, 45, 122) else chip, dp(16).toFloat())
+            }
+            val play = TextView(this).apply {
+                text = "▶"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
+                contentDescription = "Ouvir a voz $v"
+            }
+            play.setOnClickListener {
+                play.text = "…"
+                VoiceSample.play(this, v) { err ->
+                    play.text = "▶"
+                    if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                }
+            }
+            row.addView(play, LinearLayout.LayoutParams(dp(34), dp(34)))
+            row.addView(text("$v\n$desc" + if (sel) " · escolhida" else "", 15f, Color.WHITE).apply {
+                setPadding(dp(12), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.setOnClickListener { prefs.auraVoice = v; buildVoices() }
+            voiceRow.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         }
     }
 
@@ -689,15 +760,44 @@ class MainActivity : Activity() {
             calBox.addView(note("Nenhuma agenda sincronizada no celular. Ative a sincronização da agenda na sua conta Google/Samsung."))
             return
         }
-        calBox.addView(note("Agendas que aparecem:"))
+        calBox.addView(note("Contas que aparecem na agenda (toque no número para escolher agendas):"))
         val hidden = prefs.hiddenCalendars.split(",").mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
-        for (c in cals) {
-            val label = if (c.account.isNotBlank() && c.account != c.name) "${c.name} · ${c.account}" else c.name
-            calBox.addView(toggle(label, c.id !in hidden) { on ->
-                if (on) hidden.remove(c.id) else hidden.add(c.id)
-                prefs.hiddenCalendars = hidden.joinToString(",")
-            })
+        fun save() { prefs.hiddenCalendars = hidden.joinToString(",") }
+        // agrupa por conta; agendas sem e-mail (aniversários, Wallet) ficam em "Do celular"
+        val groups = cals.groupBy { if (it.account.contains("@")) it.account else "" }
+            .toList().sortedBy { (acc, _) -> if (acc.isEmpty()) "~" else acc }
+        for ((acc, list) in groups) {
+            val title = if (acc.isEmpty()) "Do celular (aniversários, Wallet…)" else acc.substringBefore("@") +
+                if (acc.endsWith("@gmail.com")) "" else " · " + acc.substringAfter("@")
+            val sub = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(16), 0, 0, 0) }
+            val count = note("")
+            val subToggles = mutableListOf<Switch>()
+            fun updateCount() {
+                val on = list.count { it.id !in hidden }
+                count.text = (if (on == 0) "desligada" else "$on de ${list.size} agendas") + if (sub.visibility == View.VISIBLE) " ▾" else " ▸"
+            }
+            val accToggle = toggle(title, list.any { it.id !in hidden }) { on ->
+                list.forEach { if (on) hidden.remove(it.id) else hidden.add(it.id) }
+                save()
+                subToggles.forEach { it.isChecked = on }
+                updateCount()
+            }
+            calBox.addView(accToggle)
+            count.setPadding(0, 0, 0, dp(6))
+            count.setOnClickListener { sub.visibility = if (sub.visibility == View.VISIBLE) View.GONE else View.VISIBLE; updateCount() }
+            calBox.addView(count)
+            for (c in list) {
+                val t = toggle(c.name, c.id !in hidden) { on ->
+                    if (on) hidden.remove(c.id) else hidden.add(c.id)
+                    save(); updateCount()
+                }
+                subToggles += t
+                sub.addView(t)
+            }
+            calBox.addView(sub)
+            updateCount()
         }
+        calBox.addView(note("Feriados que aparecem em mais de uma conta são mostrados uma vez só."))
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -761,8 +861,9 @@ class MainActivity : Activity() {
     private fun note(s: String): TextView = text(s, 14f, muted).apply { setPadding(0, dp(2), 0, dp(6)) }
 
     private fun header(s: String): TextView {
-        val t = text(s, 22f, Color.WHITE)
-        t.setPadding(0, dp(30), 0, dp(4))
+        val t = text(s, 20f, Color.WHITE)
+        t.setPadding(0, dp(18), 0, dp(14))
+        t.tag = "hdr:$s"
         return t
     }
 

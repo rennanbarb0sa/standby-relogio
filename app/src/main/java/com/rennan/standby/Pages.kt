@@ -69,7 +69,7 @@ object StandbyScreens {
         if (p.pageAura) {
             val aura = AuraCard(ctx)
             auraCard = aura; auraIndex = pages.size
-            pages.add(split(ctx, smallClock(ctx, clockGestures), aura, clockFirst = true)); names.add("✨ Aura")
+            pages.add(pad(ctx, AuraTab(ctx, aura))); names.add("✨ Aura")
         }
         // bateria ao lado do relógio; fotos numa tela só delas
         if (p.pageBattery) {
@@ -669,7 +669,8 @@ object Calendars {
                 }
             }
         } catch (e: Exception) { }
-        return out
+        // o mesmo evento em várias contas (feriados, convites) aparece uma vez só
+        return out.distinctBy { Triple(it.title.trim().lowercase(), it.begin, it.allDay) }
     }
 }
 
@@ -954,10 +955,29 @@ class MusicCard(context: Context) : FrameLayout(context) {
 //  Porta-retrato com as fotos escolhidas
 // =====================================================================
 
+/** Uma camada do porta-retrato: foto deitada preenche; foto em pé fica inteira com o fundo desfocado. */
+private class PhotoLayer(context: Context) : FrameLayout(context) {
+    val back = ImageView(context)
+    val front = ImageView(context)
+    init {
+        back.scaleType = ImageView.ScaleType.CENTER_CROP
+        back.setColorFilter(Color.argb(120, 0, 0, 0))
+        addView(back, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(front, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+    fun set(bmp: Bitmap?, blur: Bitmap?, frameLandscape: Boolean) {
+        val portrait = bmp != null && bmp.height > bmp.width
+        val fit = portrait == frameLandscape
+        front.scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        front.setImageBitmap(bmp)
+        back.setImageBitmap(if (fit) blur else null)
+    }
+}
+
 class PhotoCard(context: Context) : FrameLayout(context) {
     private val prefs = Prefs(context)
-    private val a = ImageView(context)
-    private val b = ImageView(context)
+    private val a = PhotoLayer(context)
+    private val b = PhotoLayer(context)
     private val time = label(context, 34f, bold = true)
     private val hint = label(context, 15f)
     private var showingA = true
@@ -976,10 +996,7 @@ class PhotoCard(context: Context) : FrameLayout(context) {
     init {
         background = card(context)
         clipToOutline = true
-        for (iv in listOf(a, b)) {
-            iv.scaleType = ImageView.ScaleType.CENTER_CROP
-            addView(iv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        }
+        for (layer in listOf(a, b)) addView(layer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         b.alpha = 0f
         time.setShadowLayer(12f, 0f, 2f, Color.argb(160, 0, 0, 0))
         addView(time, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
@@ -1003,11 +1020,13 @@ class PhotoCard(context: Context) : FrameLayout(context) {
         idx++
         val w = if (width > 0) width else 1200
         val h = if (height > 0) height else 800
+        val frameLandscape = w >= h
         Thread {
             val bmp = Photos.decode(context, uri, w, h)
+            val blur = bmp?.let { if ((it.height > it.width) == frameLandscape) Photos.blurred(it) else null }
             handler.post {
                 val (show, hide) = if (showingA) b to a else a to b
-                show.setImageBitmap(bmp)
+                show.set(bmp, blur, frameLandscape)
                 show.animate().alpha(1f).setDuration(900).start()
                 hide.animate().alpha(0f).setDuration(900).start()
                 showingA = !showingA

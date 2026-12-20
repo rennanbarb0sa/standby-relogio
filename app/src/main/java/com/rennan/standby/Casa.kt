@@ -556,6 +556,10 @@ object CasaTools {
             if (c.pcMac.isNotBlank()) arr.put(fn("pc_ligar",
                 "Liga o PC (${c.pcName}) pela rede (Wake-on-LAN). Execute direto."))
         }
+        arr.put(fn("diagnostico_celular",
+            "Mostra na tela o diagnóstico do celular (RAM, armazenamento, bateria, temperatura) e devolve os números. " +
+                "Use quando perguntarem como está o celular, memória, espaço, bateria ou temperatura. Para fechar o painel, acao=fechar.",
+            JSONObject().put("acao", str("abrir ou fechar o painel", listOf("abrir", "fechar")))))
         arr.put(fn("tocar_musica",
             "Toca uma música ou vídeo do YouTube na hora, SEM pedir confirmação. Use sempre que pedirem para tocar/colocar uma música, " +
                 "artista, álbum ou vídeo. Onde: celular (padrão, YouTube Music)" +
@@ -595,6 +599,11 @@ object CasaTools {
             "tv" -> tv(ctx, args)
             "pc_ligar" -> { Pc.wake(CasaPrefs(ctx)); Result(JSONObject().put("ok", true).put("aviso", "sinal enviado; o PC leva uns segundos para ligar"), "🖥️ ${CasaPrefs(ctx).pcName}\nLigando…") }
             "tocar_musica" -> music(ctx, args)
+            "diagnostico_celular" -> {
+                val open = args.optString("acao", "abrir") != "fechar"
+                AuraUi.diag?.invoke(open)
+                Result(if (open) Diag.json(ctx) else JSONObject().put("ok", true))
+            }
             "aparelhos_listar" -> Result(JSONObject().put("aparelhos", summary(ctx)))
             else -> if (name.startsWith("pc_")) pc(ctx, name, args) else Result(JSONObject().put("erro", "ferramenta desconhecida"))
         }

@@ -581,12 +581,37 @@ object Photos {
         return try {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+            // a câmera grava o giro da foto à parte (EXIF): aplica para a foto em retrato ficar em pé
+            val rot = try {
+                ctx.contentResolver.openInputStream(uri)?.use {
+                    when (android.media.ExifInterface(it).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90, android.media.ExifInterface.ORIENTATION_TRANSPOSE -> 90
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270, android.media.ExifInterface.ORIENTATION_TRANSVERSE -> 270
+                        else -> 0
+                    }
+                } ?: 0
+            } catch (e: Exception) { 0 }
+            val (tw, th) = if (rot == 90 || rot == 270) h to w else w to h
             var sample = 1
-            while (o.outWidth / (sample * 2) >= w && o.outHeight / (sample * 2) >= h) sample *= 2
+            while (o.outWidth / (sample * 2) >= tw && o.outHeight / (sample * 2) >= th) sample *= 2
             val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
-            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) }
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) } ?: return null
+            if (rot == 0) bmp else {
+                val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }
+                Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true).also { if (it !== bmp) bmp.recycle() }
+            }
         } catch (e: Exception) {
             null
         }
+    }
+
+    /** Versão bem desfocada e escura da foto, para preencher as laterais. */
+    fun blurred(src: Bitmap): Bitmap {
+        val small = Bitmap.createScaledBitmap(src, (src.width / 24).coerceAtLeast(2), (src.height / 24).coerceAtLeast(2), true)
+        val mid = Bitmap.createScaledBitmap(small, small.width * 4, small.height * 4, true)
+        if (small !== mid) small.recycle()
+        return mid
     }
 }
