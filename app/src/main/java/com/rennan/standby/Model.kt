@@ -125,22 +125,6 @@ class Prefs(ctx: Context) {
         get() = sp.getString("widgetIds", "") ?: ""
         set(v) { sp.edit().putString("widgetIds", v).apply() }
 
-    // ---- Aura ----
-    var pageAura: Boolean
-        get() = sp.getBoolean("pageAura", false)
-        set(v) { sp.edit().putBoolean("pageAura", v).apply() }
-    /** Chave da Gemini: guardada criptografada (Android Keystore) */
-    var auraKey: String
-        get() {
-            val raw = sp.getString("auraKey", "") ?: ""
-            if (raw.isNotEmpty() && !raw.startsWith("v1:")) {
-                // migra a chave antiga (sem criptografia)
-                try { sp.edit().putString("auraKey", Secure.encrypt(raw)).apply() } catch (e: Exception) { }
-                return raw
-            }
-            return Secure.decrypt(raw)
-        }
-        set(v) { sp.edit().putString("auraKey", try { Secure.encrypt(v) } catch (e: Exception) { v }).apply() }
     var lastNewsVersion: Long
         get() = sp.getLong("lastNewsVersion", 0L)
         set(v) { sp.edit().putLong("lastNewsVersion", v).apply() }
@@ -153,53 +137,9 @@ class Prefs(ctx: Context) {
     var lastBackup: Long
         get() = sp.getLong("lastBackup", 0L)
         set(v) { sp.edit().putLong("lastBackup", v).apply() }
-    var auraModel: String
-        get() = sp.getString("auraModel", "gemini-2.5-flash-native-audio-latest") ?: ""
-        set(v) { sp.edit().putString("auraModel", v).apply() }
-    var auraVoice: String
-        get() = sp.getString("auraVoice", "Kore") ?: "Kore"
-        set(v) { sp.edit().putString("auraVoice", v).apply() }
-    // ---- Modo Carro ----
-    var carMode: Boolean
-        get() = sp.getBoolean("carMode", false)
-        set(v) { sp.edit().putBoolean("carMode", v).apply() }
-    var carBtAddress: String
-        get() = sp.getString("carBtAddress", "") ?: ""
-        set(v) { sp.edit().putString("carBtAddress", v).apply() }
-    var carBtName: String
-        get() = sp.getString("carBtName", "") ?: ""
-        set(v) { sp.edit().putString("carBtName", v).apply() }
-    var carWake: Boolean
-        get() = sp.getBoolean("carWake", true)
-        set(v) { sp.edit().putBoolean("carWake", v).apply() }
-    var carBubble: Boolean
-        get() = sp.getBoolean("carBubble", true)
-        set(v) { sp.edit().putBoolean("carBubble", v).apply() }
-    var carNoMesa: Boolean
-        get() = sp.getBoolean("carNoMesa", true)
-        set(v) { sp.edit().putBoolean("carNoMesa", v).apply() }
-    var carNav: String
-        get() = sp.getString("carNav", "waze") ?: "waze"
-        set(v) { sp.edit().putString("carNav", v).apply() }
-    var carShort: Boolean
-        get() = sp.getBoolean("carShort", true)
-        set(v) { sp.edit().putBoolean("carShort", v).apply() }
     var pauseHeadsUp: Boolean
         get() = sp.getBoolean("pauseHeadsUp", true)
         set(v) { sp.edit().putBoolean("pauseHeadsUp", v).apply() }
-    var wakeWord: Boolean
-        get() = sp.getBoolean("wakeWord", false)
-        set(v) { sp.edit().putBoolean("wakeWord", v).apply() }
-    var wakeDayOnly: Boolean
-        get() = sp.getBoolean("wakeDayOnly", false)
-        set(v) { sp.edit().putBoolean("wakeDayOnly", v).apply() }
-    var wakeWords: String
-        get() = sp.getString("wakeWords", "aura") ?: "aura"
-        set(v) { sp.edit().putString("wakeWords", v).apply() }
-    var auraImage: String
-        get() = sp.getString("auraImage", "") ?: ""
-        set(v) { sp.edit().putString("auraImage", v).apply() }
-
     // ---- relógio ----
     var animate: Boolean
         get() = sp.getBoolean("animate", true)

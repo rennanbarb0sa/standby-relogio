@@ -121,21 +121,9 @@ class ClockActivity : Activity() {
     }
 
     private var resumed = false
-    private val wake by lazy { WakeWord(this) { onWakeWord() } }
-
-    /** Falou "Aura": vai para a tela dela e começa a conversa. */
-    private fun onWakeWord() {
-        val i = pager.auraIndex
-        if (i >= 0 && pager.index != i) pager.goTo(i)
-        pager.aura?.startFromWake()
-    }
-
     override fun onResume() {
         super.onResume()
         resumed = true
-        pager.aura?.beforeStart = { wake.stop() }
-        pager.aura?.onIdle = { if (resumed) wake.start() }
-        wake.start()
         HeadsUp.pause(this)
         overlay.start()
         light.start()
@@ -144,7 +132,6 @@ class ClockActivity : Activity() {
 
     override fun onPause() {
         resumed = false
-        wake.stop()
         HeadsUp.restore(this)
         overlay.stop()
         light.stop()

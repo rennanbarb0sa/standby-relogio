@@ -30,11 +30,10 @@ import java.util.Locale
 object News {
     /** O que aparece depois de atualizar (a primeira linha é o título). */
     val current = listOf(
-        "Novidades da 3.8",
-        "🚗 Modo Carro: a Aura liga sozinha no Bluetooth do carro, ouve \"Aura\" e fala pelo som do carro (Ajustes da Mesa → 🚗 Modo Carro)",
-        "🔎 A Aura pesquisa no Google: tempo, se um lugar está aberto, endereço, notícias",
-        "🧭 \"Me leva até lá\": abre o Waze (ou o Maps) com a rota",
-        "📊 Diagnóstico novo: ícones de bateria, temperatura e aquecimento, e limpeza de cache em tempo real"
+        "Novidades da 3.9",
+        "A Aura saiu do Tempus: tela da Aura, Modo Carro e aparelhos foram removidos",
+        "A chave do Gemini e a voz baixada foram apagadas do celular",
+        "O Tempus ficou mais leve"
     )
 }
 
@@ -174,7 +173,7 @@ class BackupActivity : Activity() {
         col.addView(sw)
         col.addView(ui(this).button("Escolher pasta do backup automático", false) { chooseFolder() }, ui(this).lp(dp(6)))
         col.addView(ui(this).text("Dica: escolha uma pasta do Google Drive para guardar fora do celular. " +
-            "A chave da Aura não vai no backup, por segurança.", 13f, Color.rgb(150, 150, 150)).apply { setPadding(0, dp(12), 0, 0) })
+            "O backup guarda só as configurações do Tempus.", 13f, Color.rgb(150, 150, 150)).apply { setPadding(0, dp(12), 0, 0) })
         update()
     }
 
@@ -276,13 +275,11 @@ class AboutActivity : Activity() {
             "• Configurações, fotos escolhidas e agendas ficam só no aparelho.\n" +
             "• Notificações e chamadas são lidas apenas para mostrar na Mesa; nada é guardado ou enviado.\n" +
             "• Clima: consulta a Open-Meteo com a localização fixa de Macapá.\n" +
-            "• Aura: o áudio da conversa vai direto para a Google (Gemini) usando a sua chave; " +
             "a chave fica criptografada no celular.\n" +
             "• Atualizações: o app consulta o GitHub para ver se há versão nova.\n" +
             "• Backup: o arquivo vai só para onde você escolher."
         const val LICENSES = "Fontes: Roboto, Inter, Anton, Lora, Montserrat, Archivo Black e Poppins — SIL Open Font License 1.1.\n\n" +
             "Shizuku API — Apache License 2.0 (RikkaApps).\n\n" +
-            "OkHttp — Apache License 2.0 (Square).\n\n" +
             "Dados do clima — Open-Meteo (CC BY 4.0)."
     }
 }

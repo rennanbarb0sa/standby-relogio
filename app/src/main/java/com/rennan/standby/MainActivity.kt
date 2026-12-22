@@ -37,8 +37,6 @@ class MainActivity : Activity() {
     private lateinit var notifModeRow: LinearLayout
     private lateinit var notifAppsBox: LinearLayout
     private lateinit var widgetsBox: LinearLayout
-    private lateinit var auraInfo: TextView
-    private lateinit var voiceRow: LinearLayout
     private var pendingWidget = -1
     private lateinit var status: TextView
     private lateinit var permBox: LinearLayout
@@ -227,114 +225,6 @@ class MainActivity : Activity() {
         root.addView(widgetsBox)
         root.addView(smallButton("+ Adicionar widget") { pickWidget() })
 
-        root.addView(header("✨ Aura"))
-        root.addView(note("Sua assistente por voz na Mesa (Gemini Live)."))
-        root.addView(toggle("Mostrar a Aura na Mesa", prefs.pageAura) {
-            prefs.pageAura = it
-            if (it && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
-            }
-            updateInfos()
-        })
-        val wakeInfo = note("")
-        root.addView(toggle("Acordar falando \"Aura\"", prefs.wakeWord) { on ->
-            prefs.wakeWord = on
-            if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
-            }
-            if (on && !WakeWord.ready(this)) {
-                wakeInfo.visibility = View.VISIBLE
-                Thread {
-                    try {
-                        WakeWord.download(this) { msg -> runOnUiThread { wakeInfo.text = msg } }
-                        runOnUiThread { wakeInfo.text = "Voz em português instalada ✓" }
-                    } catch (e: Exception) {
-                        runOnUiThread { wakeInfo.text = "Não consegui baixar a voz (${e.message}). Desligue e ligue de novo para tentar." }
-                    }
-                }.start()
-            }
-        })
-        wakeInfo.visibility = View.GONE
-        root.addView(wakeInfo)
-        auraInfo = note("")
-        root.addView(auraInfo)
-        root.addView(note("Voz (toque no ▶ para ouvir):"))
-        voiceRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(voiceRow)
-        root.addView(smallButton("🏠 Aparelhos da Aura (ar, TVs e PC)") {
-            startActivity(android.content.Intent(this, CasaActivity::class.java))
-        })
-
-        // chave e opções avançadas: recolhido dentro da Aura
-        val adv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(8), 0, 0, 0) }
-        val advHead = text("🔑 Chave e avançado  ▸", 16f, Color.WHITE).apply { setPadding(0, dp(16), 0, dp(8)) }
-        advHead.setOnClickListener {
-            val show = adv.visibility != View.VISIBLE
-            adv.visibility = if (show) View.VISIBLE else View.GONE
-            advHead.text = "🔑 Chave e avançado  " + if (show) "▾" else "▸"
-        }
-        root.addView(advHead)
-        root.addView(adv)
-        val keyField = android.widget.EditText(this).apply {
-            hint = "Chave do Google AI Studio"
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(prefs.auraKey)
-        }
-        adv.addView(keyField)
-        adv.addView(smallButton("Salvar chave") {
-            prefs.auraKey = keyField.text.toString().trim()
-            Toast.makeText(this, "Chave salva", Toast.LENGTH_SHORT).show()
-            updateInfos()
-        })
-        adv.addView(note("Modelo: ${prefs.auraModel}"))
-        val auraBtns = LinearLayout(this)
-        auraBtns.addView(smallButton("Escolher imagem da Aura") { pickImages(REQ_AURA_IMG, false) })
-        auraBtns.addView(smallButton("Usar esfera de luz") { prefs.auraImage = ""; updateInfos() })
-        adv.addView(auraBtns)
-        adv.addView(toggle("Acordar só durante o dia (6h às 22h)", prefs.wakeDayOnly) { prefs.wakeDayOnly = it })
-        val wakeField = android.widget.EditText(this).apply {
-            hint = "Palavras que acordam (separe por vírgula)"
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            isSingleLine = true
-            setText(prefs.wakeWords)
-        }
-        adv.addView(wakeField)
-        adv.addView(smallButton("Salvar palavras") {
-            prefs.wakeWords = wakeField.text.toString().trim().ifEmpty { "aura" }
-            Toast.makeText(this, "Palavras salvas", Toast.LENGTH_SHORT).show()
-        })
-        adv.addView(note("Se ela acordar sozinha com outra palavra, deixe só \"aura\". Se não acordar, tente \"ei aura\"."))
-
-        root.addView(header("🚗 Modo Carro"))
-        root.addView(note("A Aura no carro, por voz: liga sozinha quando o celular conecta no Bluetooth do carro. A rota do Waze aparece na central pelo Android Auto; a Aura fala pelo som do carro."))
-        root.addView(toggle("Ligar sozinho no carro", prefs.carMode) { on ->
-            prefs.carMode = on
-            if (on) askCarPermissions()
-        })
-        carBtInfo = note("")
-        root.addView(carBtInfo)
-        root.addView(smallButton("Escolher o Bluetooth do carro") { pickCarBluetooth() })
-        root.addView(toggle("Ouvir \"Aura\" no carro", prefs.carWake) { prefs.carWake = it })
-        root.addView(toggle("Bolinha flutuante (mostra quando ela está ouvindo)", prefs.carBubble) { prefs.carBubble = it })
-        root.addView(toggle("Não abrir a Mesa no carro, mesmo carregando", prefs.carNoMesa) { prefs.carNoMesa = it })
-        root.addView(toggle("Respostas curtas no carro", prefs.carShort) { prefs.carShort = it })
-        root.addView(note("GPS para \"me leva até…\":"))
-        carNavRow = LinearLayout(this)
-        root.addView(carNavRow)
-        buildCarNav()
-        val carBtns = LinearLayout(this)
-        carBtns.addView(smallButton("Testar agora") { askCarPermissions(); CarService.launch(this) })
-        carBtns.addView(smallButton("Desligar") { CarService.stop(this) })
-        root.addView(carBtns)
-        root.addView(note("A música usa o YouTube Music. Para ela acordar pelo nome no carro, a voz em português precisa estar instalada (em ✨ Aura)."))
-        updateCarInfo()
-
         root.addView(header("📏 Regras e permissões"))
         root.addView(note("Com o celular no carregador, o relógio aparece ao ligar a tela. Deslize para cima para desbloquear."))
         root.addView(section("Regras (opcional)"))
@@ -364,55 +254,8 @@ class MainActivity : Activity() {
         root.addView(note("Gestos no relógio: deslize para cima para desbloquear, para o lado para trocar de tela, toque duplo troca a cor, segure para sair."))
 
         buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos()
-        buildNotifModes(); buildNotifApps(); buildWidgets(); buildVoices()
+        buildNotifModes(); buildNotifApps(); buildWidgets()
         collapse(root)
-    }
-
-    private lateinit var carBtInfo: TextView
-    private lateinit var carNavRow: LinearLayout
-
-    private fun updateCarInfo() {
-        carBtInfo.text = if (prefs.carBtAddress.isEmpty()) "Bluetooth do carro: nenhum escolhido"
-            else "Bluetooth do carro: ${prefs.carBtName.ifBlank { prefs.carBtAddress }}"
-    }
-
-    private fun buildCarNav() {
-        carNavRow.removeAllViews()
-        listOf("waze" to "Waze", "maps" to "Google Maps").forEach { (k, label) ->
-            carNavRow.addView(chipView(label, prefs.carNav == k) { prefs.carNav = k; buildCarNav() })
-        }
-    }
-
-    private fun askCarPermissions() {
-        val need = mutableListOf<String>()
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.RECORD_AUDIO
-        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-            need += Manifest.permission.BLUETOOTH_CONNECT
-        if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), REQ_MIC)
-    }
-
-    @android.annotation.SuppressLint("MissingPermission")
-    private fun pickCarBluetooth() {
-        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            askCarPermissions()
-            Toast.makeText(this, "Permita \"Dispositivos próximos\" e toque de novo", Toast.LENGTH_LONG).show()
-            return
-        }
-        val bt = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
-        val devices = try { bt?.bondedDevices?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
-        if (devices.isEmpty()) { Toast.makeText(this, "Nenhum Bluetooth pareado. Pareie o carro primeiro.", Toast.LENGTH_LONG).show(); return }
-        val names = devices.map { (try { it.name } catch (e: Exception) { null }) ?: it.address }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Qual é o Bluetooth do carro?")
-            .setItems(names.toTypedArray()) { _, i ->
-                prefs.carBtAddress = devices[i].address
-                prefs.carBtName = names[i]
-                if (!prefs.carMode) prefs.carMode = true
-                updateCarInfo()
-                Toast.makeText(this, "Modo Carro liga ao conectar em ${names[i]}", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
     }
 
     /** Agrupa cada título com o que vem abaixo dele; toca no título para abrir/fechar (um aberto por vez). */
@@ -447,7 +290,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (::styleRow.isInitialized) {
             buildStyles(); buildColors(); buildThemes(); buildNight(); buildRainbow(); buildCalendars(); updateInfos(); updateStatus()
-            buildNotifModes(); buildNotifApps(); buildWidgets(); buildVoices()
+            buildNotifModes(); buildNotifApps(); buildWidgets()
             refresh()
             if (prefs.autoOpen) ChargeService.start(this)
         }
@@ -481,15 +324,6 @@ class MainActivity : Activity() {
         val n = prefs.photos.split("\n").count { it.isNotBlank() }
         photoInfo.text = if (n == 0) "Nenhuma foto escolhida" else "$n foto(s) escolhida(s) · troca a cada 1 minuto"
         glassInfo.text = if (prefs.glassPhoto.isEmpty()) "Usando degradê da cor escolhida" else "Usando uma foto sua"
-        if (::auraInfo.isInitialized) {
-            // só aparece quando falta alguma coisa
-            val issues = mutableListOf<String>()
-            if (prefs.auraKey.isBlank()) issues += "⚠️ falta a chave (em Chave e avançado)"
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) issues += "⚠️ falta permitir o microfone"
-            if (prefs.auraImage.isNotBlank()) issues += "usando uma imagem sua no lugar da esfera"
-            auraInfo.text = issues.joinToString("\n")
-            auraInfo.visibility = if (issues.isEmpty()) View.GONE else View.VISIBLE
-        }
     }
 
     private fun open(i: Intent) {
@@ -541,7 +375,6 @@ class MainActivity : Activity() {
                 prefs.glassPhoto = it.toString()
                 if (Styles.get(prefs.style).kind != Kind.GLASS) prefs.style = 6
             }
-            REQ_AURA_IMG -> uris.firstOrNull()?.let { prefs.auraImage = it.toString() }
             REQ_PHOTOS -> if (uris.isNotEmpty()) {
                 prefs.photos = uris.joinToString("\n") { it.toString() }
                 prefs.pagePhotos = true
@@ -772,40 +605,6 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Widget adicionado à Mesa", Toast.LENGTH_SHORT).show()
     }
 
-    // ---------- Aura ----------
-
-    private fun buildVoices() {
-        voiceRow.removeAllViews()
-        listOf(
-            "Kore" to "firme e clara", "Aoede" to "leve e suave", "Leda" to "jovem e animada",
-            "Zephyr" to "luminosa e calma", "Puck" to "masculina, animada", "Charon" to "masculina, informativa",
-        ).forEach { (v, desc) ->
-            val sel = prefs.auraVoice == v
-            val row = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(8), dp(12), dp(8))
-                background = rounded(if (sel) Color.rgb(58, 45, 122) else chip, dp(16).toFloat())
-            }
-            val play = TextView(this).apply {
-                text = "▶"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
-                contentDescription = "Ouvir a voz $v"
-            }
-            play.setOnClickListener {
-                play.text = "…"
-                VoiceSample.play(this, v) { err ->
-                    play.text = "▶"
-                    if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
-                }
-            }
-            row.addView(play, LinearLayout.LayoutParams(dp(34), dp(34)))
-            row.addView(text("$v\n$desc" + if (sel) " · escolhida" else "", 15f, Color.WHITE).apply {
-                setPadding(dp(12), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.setOnClickListener { prefs.auraVoice = v; buildVoices() }
-            voiceRow.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        }
-    }
 
     private fun buildRainbow() {
         rainbowRow.removeAllViews()
@@ -875,7 +674,6 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_CAL) buildCalendars()
-        if (requestCode == REQ_MIC) updateInfos()
     }
 
     private fun buildNight() {
@@ -994,8 +792,6 @@ class MainActivity : Activity() {
         private const val REQ_CAL = 13
         private const val REQ_NOTIF = 14
         private const val REQ_CALLS = 15
-        private const val REQ_MIC = 16
-        private const val REQ_AURA_IMG = 17
         private const val REQ_BIND = 18
         private const val REQ_CONF = 19
     }

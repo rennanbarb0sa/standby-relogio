@@ -256,7 +256,7 @@ class HomeActivity : Activity() {
     private fun buildCrashCard() {
         crashBox.removeAllViews()
         val report = Crash.read(this)
-        if (report == null) { buildTuyaCard(); return }
+        if (report == null) return
         val box = glassBox(Color.rgb(255, 122, 112))
         box.addView(text("O TEMPUS FECHOU SOZINHO", 12f, Color.rgb(255, 154, 144), true))
         box.addView(text("Encontrei um erro da última vez. Copie o relatório e cole no chat para eu corrigir.", 13.5f, Color.rgb(221, 221, 221)))
@@ -272,23 +272,6 @@ class HomeActivity : Activity() {
         ignore.setPadding(0, dp(10), 0, 0)
         ignore.setOnClickListener { Crash.clear(this); buildCrashCard() }
         box.addView(ignore)
-        crashBox.addView(box)
-    }
-
-    /** Aviso para renovar o acesso grátis da Tuya (ar-condicionado da Aura). */
-    private fun buildTuyaCard() {
-        val c = CasaPrefs(this)
-        if (!c.tuyaReady || c.acList().isEmpty()) return
-        val days = c.tuyaDaysLeft()
-        if (days > 14) return
-        val box = glassBox(Color.rgb(255, 190, 90))
-        box.addView(text("AR-CONDICIONADO DA AURA", 12f, Color.rgb(255, 205, 130), true))
-        box.addView(text(if (days > 0) "O acesso grátis da Tuya vence em $days dias. Renove em iot.tuya.com (Cloud → Projeto → Renovar)."
-            else "O acesso grátis da Tuya pode ter vencido. Renove em iot.tuya.com para a Aura voltar a controlar o ar.",
-            13.5f, Color.rgb(221, 221, 221)))
-        val open = button("Abrir Aparelhos da Aura")
-        open.setOnClickListener { startActivity(Intent(this, CasaActivity::class.java)) }
-        box.addView(open, lp(dp(10)))
         crashBox.addView(box)
     }
 

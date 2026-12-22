@@ -19,6 +19,26 @@ class TempusApp : Application() {
             try { Crash.save(this, t, e) } catch (x: Throwable) { }
             previous?.uncaughtException(t, e)
         }
+        removeAuraLeftovers()
+    }
+
+    /** A Aura saiu do Tempus (3.9): apaga a chave, a voz baixada e os dados dos aparelhos. */
+    private fun removeAuraLeftovers() {
+        val sp = getSharedPreferences("standby", MODE_PRIVATE)
+        if (sp.getBoolean("auraRemoved", false)) return
+        Thread {
+            try {
+                val e = sp.edit()
+                for (k in listOf("pageAura", "auraKey", "auraModel", "auraVoice", "wakeWord", "wakeDayOnly", "wakeWords", "auraImage",
+                    "carMode", "carBtAddress", "carBtName", "carWake", "carBubble", "carNoMesa", "carNav", "carShort")) e.remove(k)
+                e.putBoolean("auraRemoved", true).apply()
+                getSharedPreferences("casa", MODE_PRIVATE).edit().clear().apply()
+                File(filesDir, "vosk-pt").deleteRecursively()
+                File(filesDir, "adbkey").delete(); File(filesDir, "adbkey.pub").delete()
+                cacheDir.listFiles()?.filter { it.name.startsWith("voz_") }?.forEach { it.delete() }
+                File(filesDir.parentFile, "shared_prefs/casa.xml").delete()
+            } catch (x: Throwable) { }
+        }.start()
     }
 }
 
