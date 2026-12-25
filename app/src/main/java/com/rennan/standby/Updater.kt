@@ -19,7 +19,7 @@ import java.net.URL
 object Updater {
     private const val API = "https://api.github.com/repos/rennanbarb0sa/standby-relogio/releases/latest"
 
-    class Info(val code: Long, val name: String, val notes: String, val url: String, val size: Long)
+    class Info(val code: Long, val name: String, val notes: String, val url: String, val size: Long, val shaUrl: String)
 
     fun currentCode(ctx: Context): Long {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
@@ -48,17 +48,20 @@ object Updater {
             val assets = j.getJSONArray("assets")
             var url = ""
             var size = 0L
+            var shaUrl = ""
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
-                if (a.getString("name").endsWith(".apk")) {
+                val name = a.getString("name")
+                if (name.endsWith(".apk")) {
                     url = a.getString("browser_download_url")
                     size = a.optLong("size", 0L)
-                    break
+                } else if (name.endsWith(".apk.sha256")) {
+                    shaUrl = a.getString("browser_download_url")
                 }
             }
             if (url.isEmpty()) return null
             val notes = j.optString("body", "").trim().removePrefix("\"").removeSuffix("\"").replace("\\n", "\n")
-            Info(code, tag.removePrefix("v"), notes, url, size)
+            Info(code, tag.removePrefix("v"), notes, url, size, shaUrl)
         } catch (e: Exception) {
             null
         }
@@ -106,7 +109,69 @@ object Updater {
         }
         c.disconnect()
         progress(1f)
+        try {
+            verify(ctx, info, out)
+        } catch (e: Exception) {
+            out.delete()
+            throw e
+        }
         return out
+    }
+
+    /** Lê um arquivo de texto curto (segue os redirecionamentos do GitHub). */
+    private fun fetchText(u: String): String {
+        var url = URL(u)
+        repeat(5) {
+            val c = (url.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Tempus-Android")
+                connectTimeout = 15000
+                readTimeout = 15000
+            }
+            val code = c.responseCode
+            if (code in 300..399) {
+                url = URL(url, c.getHeaderField("Location") ?: throw Exception("redirecionamento inválido"))
+                c.disconnect()
+            } else {
+                if (code != 200) throw Exception("servidor respondeu $code")
+                return c.inputStream.bufferedReader().use { it.readText() }.also { c.disconnect() }
+            }
+        }
+        throw Exception("redirecionamentos demais")
+    }
+
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    /** Certificados de assinatura de um pacote (instalado ou de um arquivo), em SHA-256. */
+    @Suppress("DEPRECATION")
+    private fun certs(pi: android.content.pm.PackageInfo?): Set<String> {
+        if (pi == null) return emptySet()
+        val sigs = if (Build.VERSION.SDK_INT >= 28) pi.signingInfo?.apkContentsSigners?.toList() ?: emptyList()
+            else pi.signatures?.toList() ?: emptyList()
+        return sigs.map { hex(java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }.toSet()
+    }
+
+    /**
+     * Confere o APK antes de instalar: a impressão digital (SHA-256) publicada junto da versão
+     * e o certificado da assinatura, que precisa ser o mesmo do Tempus instalado.
+     */
+    fun verify(ctx: Context, info: Info, apk: File) {
+        if (info.shaUrl.isEmpty()) throw Exception("a versão não traz a impressão digital do arquivo; instalação cancelada")
+        val expected = fetchText(info.shaUrl).trim().take(64).lowercase()
+        val actual = apk.inputStream().use { input ->
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+            hex(md.digest())
+        }
+        if (expected.length != 64 || actual != expected) throw Exception("o arquivo baixado não confere com o publicado; instalação cancelada")
+        val flags = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            else @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+        val mine = certs(ctx.packageManager.getPackageInfo(ctx.packageName, flags))
+        val theirs = certs(ctx.packageManager.getPackageArchiveInfo(apk.path, flags))
+        if (mine.isEmpty() || theirs.isEmpty() || mine != theirs) {
+            throw Exception("o arquivo foi assinado com outra chave; instalação cancelada")
+        }
     }
 
     /** Entrega o APK ao instalador do Android (ele mostra "Atualizar"). */

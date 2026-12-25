@@ -126,6 +126,7 @@ class ChargeService : Service(), SensorEventListener {
     private fun onUnplugged() {
         stopWatching()
         closeClock(this)
+        HeadsUp.restore(this) // tirou do carregador: os avisos do topo voltam sempre
     }
 
     /** Regras que não mudam enquanto o celular está no carregador. */
@@ -267,6 +268,7 @@ class ChargeService : Service(), SensorEventListener {
 /** Liga o serviço de novo depois que o celular reinicia. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        HeadsUp.restoreIfMesaHidden(context)
         if (Prefs(context).autoOpen) ChargeService.start(context)
     }
 }

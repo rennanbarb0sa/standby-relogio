@@ -23,7 +23,21 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Preparar a chave do Tempus
+        env:
+          TEMPUS_KEYSTORE_B64: ${{ secrets.TEMPUS_KEYSTORE_B64 }}
+          TEMPUS_SIGNING_PASSWORD: ${{ secrets.TEMPUS_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$TEMPUS_KEYSTORE_B64" ] || [ -z "$TEMPUS_SIGNING_PASSWORD" ]; then
+            echo "::warning::Faltam os segredos da chave do Tempus: compila para conferir, mas não publica."
+            exit 0
+          fi
+          echo "$TEMPUS_KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/tempus.jks"
+          echo "TEMPUS_KEYSTORE=$RUNNER_TEMP/tempus.jks" >> "$GITHUB_ENV"
+
       - name: Compilar
+        env:
+          TEMPUS_SIGNING_PASSWORD: ${{ secrets.TEMPUS_SIGNING_PASSWORD }}
         run: |
           set -o pipefail
           gradle assembleDebug --no-daemon 2>&1 | tee build.log
@@ -37,8 +51,18 @@ jobs:
           prerelease: true
           files: build.log
 
-      - name: Renomear APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Tempus.apk
+      - name: Sem a chave do Tempus, não publica
+        if: env.TEMPUS_KEYSTORE == ''
+        run: |
+          echo "Compilou, mas faltam os segredos TEMPUS_KEYSTORE_B64 e TEMPUS_SIGNING_PASSWORD no GitHub; nada foi publicado."
+          exit 1
+
+      - name: Renomear APK e gerar a impressão digital
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Tempus.apk
+          sha256sum Tempus.apk | cut -d' ' -f1 > Tempus.apk.sha256
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs Tempus.apk | grep -i "SHA-256" || true
+          rm -f "$RUNNER_TEMP/tempus.jks"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -48,7 +72,9 @@ jobs:
       - name: Publicar versão para baixar no celular
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.9.${{ github.run_number }}
-          name: Tempus 3.9.${{ github.run_number }}
+          tag_name: v4.0.${{ github.run_number }}
+          name: Tempus 4.0.${{ github.run_number }}
           body: ${{ github.event.head_commit.message }}
-          files: Tempus.apk
+          files: |
+            Tempus.apk
+            Tempus.apk.sha256

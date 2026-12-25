@@ -20,6 +20,12 @@ class TempusApp : Application() {
             previous?.uncaughtException(t, e)
         }
         removeAuraLeftovers()
+        // Os avisos do topo nunca ficam desligados sem a Mesa na tela: confere agora e
+        // de novo quando o Shizuku conectar (ele pode demorar a ficar pronto).
+        HeadsUp.restoreIfMesaHidden(this)
+        try {
+            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky { HeadsUp.restoreIfMesaHidden(this) }
+        } catch (e: Throwable) { }
     }
 
     /** A Aura saiu do Tempus (3.9): apaga a chave, a voz baixada e os dados dos aparelhos. */

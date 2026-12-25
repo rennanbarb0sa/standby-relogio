@@ -30,10 +30,11 @@ import java.util.Locale
 object News {
     /** O que aparece depois de atualizar (a primeira linha é o título). */
     val current = listOf(
-        "Novidades da 3.9",
-        "A Aura saiu do Tempus: tela da Aura, Modo Carro e aparelhos foram removidos",
-        "A chave do Gemini e a voz baixada foram apagadas do celular",
-        "O Tempus ficou mais leve"
+        "Novidades da 4.0",
+        "🔐 O Tempus agora é assinado com uma chave só sua: ninguém mais consegue publicar uma versão dele",
+        "✅ Antes de instalar uma atualização, o Tempus confere a impressão digital e a assinatura do arquivo",
+        "🔔 Os avisos do topo do Android sempre voltam: ao sair da Mesa, ao abrir o app, ao reiniciar e ao tirar do carregador",
+        "Enquanto estiverem pausados, uma notificação avisa e tem o botão \"Reativar agora\""
     )
 }
 

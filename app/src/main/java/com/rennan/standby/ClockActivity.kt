@@ -124,6 +124,7 @@ class ClockActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        visible = true
         HeadsUp.pause(this)
         overlay.start()
         light.start()
@@ -132,6 +133,7 @@ class ClockActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        visible = false
         HeadsUp.restore(this)
         overlay.stop()
         light.stop()
@@ -228,6 +230,8 @@ class ClockActivity : Activity() {
     }
 
     companion object {
+        /** A Mesa está na tela agora (para não reativar os avisos com ela aberta). */
+        @Volatile var visible = false
         const val EXTRA_FROM_CHARGER = "from_charger"
         const val EXTRA_WAKE = "wake"
     }
