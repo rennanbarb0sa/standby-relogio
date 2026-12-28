@@ -29,7 +29,7 @@ object MesaWidgets {
 
     fun remove(ctx: Context, p: Prefs, id: Int) {
         p.widgetIds = ids(p).filter { it != id }.joinToString(",")
-        try { host(ctx).deleteAppWidgetId(id) } catch (e: Exception) { }
+        try { host(ctx).deleteAppWidgetId(id) } catch (e: Exception) { Registro.w("MesaWidgets:32", e) }
     }
 
     fun info(ctx: Context, id: Int): AppWidgetProviderInfo? =
@@ -70,7 +70,7 @@ class WidgetStack(context: Context) : FrameLayout(context) {
                 addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
                     setMargins(dp(context, 8), dp(context, 8), dp(context, 28), dp(context, 8))
                 })
-            } catch (e: Exception) { }
+            } catch (e: Exception) { Registro.w("MesaWidgets:73", e) }
         }
         if (views.isEmpty()) {
             addView(TextView(context).apply {
@@ -115,11 +115,11 @@ class WidgetStack(context: Context) : FrameLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        try { host.startListening() } catch (e: Exception) { }
+        try { host.startListening() } catch (e: Exception) { Registro.w("MesaWidgets:118", e) }
     }
 
     override fun onDetachedFromWindow() {
-        try { host.stopListening() } catch (e: Exception) { }
+        try { host.stopListening() } catch (e: Exception) { Registro.w("MesaWidgets:122", e) }
         super.onDetachedFromWindow()
     }
 }

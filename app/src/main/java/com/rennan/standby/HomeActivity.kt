@@ -201,7 +201,7 @@ class HomeActivity : Activity() {
                 Toast.makeText(this, "Permita que o Tempus instale apps e volte aqui", Toast.LENGTH_LONG).show()
                 try {
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-                } catch (e: Exception) { }
+                } catch (e: Exception) { Registro.w("HomeActivity:204", e) }
                 return@setOnClickListener
             }
             btn.isEnabled = false

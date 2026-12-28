@@ -178,7 +178,7 @@ class ClockActivity : Activity() {
                 preferredDisplayModeId = best.modeId
                 preferredRefreshRate = best.refreshRate
             }
-        } catch (e: Exception) { }
+        } catch (e: Exception) { Registro.w("ClockActivity:181", e) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -190,7 +190,7 @@ class ClockActivity : Activity() {
 
     override fun onDestroy() {
         if (closeRegistered) {
-            try { unregisterReceiver(closeReceiver) } catch (e: Exception) { }
+            try { unregisterReceiver(closeReceiver) } catch (e: Exception) { Registro.w("ClockActivity:193", e) }
             closeRegistered = false
         }
         super.onDestroy()

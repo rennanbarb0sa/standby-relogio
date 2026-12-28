@@ -208,7 +208,7 @@ class InstallReceiver : BroadcastReceiver() {
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try { context.startActivity(confirm) } catch (e: Exception) { }
+                    try { context.startActivity(confirm) } catch (e: Exception) { Registro.w("Updater:211", e) }
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> { }

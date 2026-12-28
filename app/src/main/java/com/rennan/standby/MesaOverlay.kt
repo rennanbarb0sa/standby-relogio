@@ -245,10 +245,10 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
     private fun answer() {
         val c = call ?: return
         var ok = false
-        try { c.answer?.send(); ok = c.answer != null } catch (e: Exception) { }
+        try { c.answer?.send(); ok = c.answer != null } catch (e: Exception) { Registro.w("MesaOverlay:248", e) }
         if (!ok && android.os.Build.VERSION.SDK_INT >= 26 &&
             act.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            try { (act.getSystemService(android.content.Context.TELECOM_SERVICE) as android.telecom.TelecomManager).acceptRingingCall() } catch (e: Exception) { }
+            try { (act.getSystemService(android.content.Context.TELECOM_SERVICE) as android.telecom.TelecomManager).acceptRingingCall() } catch (e: Exception) { Registro.w("MesaOverlay:251", e) }
         }
         callView.visibility = View.GONE
         NotiBus.call = null
@@ -257,10 +257,10 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
     private fun decline() {
         val c = call ?: return
         var ok = false
-        try { c.decline?.send(); ok = c.decline != null } catch (e: Exception) { }
+        try { c.decline?.send(); ok = c.decline != null } catch (e: Exception) { Registro.w("MesaOverlay:260", e) }
         if (!ok && android.os.Build.VERSION.SDK_INT >= 28 &&
             act.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            try { (act.getSystemService(android.content.Context.TELECOM_SERVICE) as android.telecom.TelecomManager).endCall() } catch (e: Exception) { }
+            try { (act.getSystemService(android.content.Context.TELECOM_SERVICE) as android.telecom.TelecomManager).endCall() } catch (e: Exception) { Registro.w("MesaOverlay:263", e) }
         }
         callView.visibility = View.GONE
         NotiBus.call = null
@@ -358,7 +358,7 @@ class MesaOverlay(private val act: Activity, private val pager: Pager, root: Fra
     }
 
     private fun send(pi: android.app.PendingIntent?) {
-        try { pi?.send() } catch (e: Exception) { }
+        try { pi?.send() } catch (e: Exception) { Registro.w("MesaOverlay:361", e) }
         alarmView.visibility = View.GONE
         NotiBus.alarm = null
     }

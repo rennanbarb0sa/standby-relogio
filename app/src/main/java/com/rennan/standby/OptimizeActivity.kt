@@ -46,7 +46,7 @@ object Shz {
     } catch (e: Throwable) { false }
 
     fun request() {
-        try { Shizuku.requestPermission(REQ) } catch (e: Throwable) { }
+        try { Shizuku.requestPermission(REQ) } catch (e: Throwable) { Registro.w("OptimizeActivity:49", e) }
     }
 
     /** Roda um comando mandando um arquivo pela entrada (usado para instalar a atualização). */
@@ -294,7 +294,7 @@ class OptimizeActivity : Activity() {
             Shizuku.addRequestPermissionResultListener(permListener)
             Shizuku.addBinderReceivedListenerSticky(binderListener)
             Shizuku.addBinderDeadListener(deadListener)
-        } catch (e: Throwable) { }
+        } catch (e: Throwable) { Registro.w("OptimizeActivity:297", e) }
         buildChips()
     }
 
@@ -303,7 +303,7 @@ class OptimizeActivity : Activity() {
             Shizuku.removeRequestPermissionResultListener(permListener)
             Shizuku.removeBinderReceivedListener(binderListener)
             Shizuku.removeBinderDeadListener(deadListener)
-        } catch (e: Throwable) { }
+        } catch (e: Throwable) { Registro.w("OptimizeActivity:306", e) }
         super.onDestroy()
     }
 

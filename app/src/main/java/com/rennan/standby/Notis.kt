@@ -57,15 +57,15 @@ class MediaListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        try { activeNotifications?.forEach { handle(it, posted = true, quiet = true) } } catch (e: Exception) { }
+        try { activeNotifications?.forEach { handle(it, posted = true, quiet = true) } } catch (e: Exception) { Registro.w("Notis:60", e) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        try { handle(sbn, posted = true, quiet = false) } catch (e: Exception) { }
+        try { handle(sbn, posted = true, quiet = false) } catch (e: Exception) { Registro.w("Notis:64", e) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        try { handle(sbn, posted = false, quiet = true) } catch (e: Exception) { }
+        try { handle(sbn, posted = false, quiet = true) } catch (e: Exception) { Registro.w("Notis:68", e) }
     }
 
     private fun handle(sbn: StatusBarNotification, posted: Boolean, quiet: Boolean) {

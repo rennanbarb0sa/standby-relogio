@@ -340,7 +340,7 @@ class MainActivity : Activity() {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("image/*")
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
-        try { startActivityForResult(i, req) } catch (e: Exception) { }
+        try { startActivityForResult(i, req) } catch (e: Exception) { Registro.w("MainActivity:343", e) }
     }
 
     @Deprecated("Deprecated in Java")
@@ -351,7 +351,7 @@ class MainActivity : Activity() {
             val id = pendingWidget
             if (id < 0) return
             if (resultCode != RESULT_OK) {
-                try { MesaWidgets.host(this).deleteAppWidgetId(id) } catch (e: Exception) { }
+                try { MesaWidgets.host(this).deleteAppWidgetId(id) } catch (e: Exception) { Registro.w("MainActivity:354", e) }
                 pendingWidget = -1
                 return
             }
@@ -368,7 +368,7 @@ class MainActivity : Activity() {
             data.data?.let { uris.add(it) }
         }
         for (u in uris) {
-            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { Registro.w("MainActivity:371", e) }
         }
         when (requestCode) {
             REQ_GLASS -> uris.firstOrNull()?.let {

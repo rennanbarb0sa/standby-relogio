@@ -14,9 +14,10 @@ import java.util.Locale
 class TempusApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Registro.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            try { Crash.save(this, t, e) } catch (x: Throwable) { }
+            try { Crash.save(this, t, e) } catch (x: Throwable) { Registro.w("TempusApp:19", x) }
             previous?.uncaughtException(t, e)
         }
         removeAuraLeftovers()
@@ -25,7 +26,7 @@ class TempusApp : Application() {
         HeadsUp.restoreIfMesaHidden(this)
         try {
             rikka.shizuku.Shizuku.addBinderReceivedListenerSticky { HeadsUp.restoreIfMesaHidden(this) }
-        } catch (e: Throwable) { }
+        } catch (e: Throwable) { Registro.w("TempusApp:28", e) }
     }
 
     /** A Aura saiu do Tempus (3.9): apaga a chave, a voz baixada e os dados dos aparelhos. */
@@ -43,7 +44,7 @@ class TempusApp : Application() {
                 File(filesDir, "adbkey").delete(); File(filesDir, "adbkey.pub").delete()
                 cacheDir.listFiles()?.filter { it.name.startsWith("voz_") }?.forEach { it.delete() }
                 File(filesDir.parentFile, "shared_prefs/casa.xml").delete()
-            } catch (x: Throwable) { }
+            } catch (x: Throwable) { Registro.w("TempusApp:46", x) }
         }.start()
     }
 }
@@ -62,6 +63,8 @@ object Crash {
             append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
             append("Thread: ").append(t.name).append("\n\n")
             append(sw.toString().take(12000))
+            val recent = Registro.recent(30)
+            if (recent.isNotEmpty()) append("\n\nÚltimos avisos antes do erro:\n").append(recent)
         }
         file(ctx).writeText(text)
     }

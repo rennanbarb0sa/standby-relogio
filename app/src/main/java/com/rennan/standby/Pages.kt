@@ -388,7 +388,7 @@ class WeatherCard(context: Context) : LinearLayout(context) {
                 t.text = "${h}h\n${weather(codes.getInt(i)).first} ${Math.round(temps.getDouble(i))}°"
                 hours.addView(t, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             }
-        } catch (e: Exception) { }
+        } catch (e: Exception) { Registro.w("Pages:391", e) }
     }
 
     private fun weather(code: Int): Pair<String, String> = when (code) {
@@ -619,7 +619,7 @@ object Calendars {
                     out.add(Cal(c.getLong(0), c.getString(1) ?: "Agenda", c.getString(2) ?: "", c.getInt(3) or 0xFF000000.toInt()))
                 }
             }
-        } catch (e: Exception) { }
+        } catch (e: Exception) { Registro.w("Pages:622", e) }
         return out
     }
 
@@ -657,7 +657,7 @@ object Calendars {
                         c.getString(6) ?: "", dc.get(Calendar.DAY_OF_MONTH)))
                 }
             }
-        } catch (e: Exception) { }
+        } catch (e: Exception) { Registro.w("Pages:660", e) }
         // o mesmo evento em várias contas (feriados, convites) aparece uma vez só
         return out.distinctBy { Triple(it.title.trim().lowercase(), it.begin, it.allDay) }
     }
@@ -811,7 +811,7 @@ class MusicCard(context: Context) : FrameLayout(context) {
         volume.progress = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
         volume.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) try { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, progress, 0) } catch (e: Exception) { }
+                if (fromUser) try { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, progress, 0) } catch (e: Exception) { Registro.w("Pages:814", e) }
             }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -848,7 +848,7 @@ class MusicCard(context: Context) : FrameLayout(context) {
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(ticker)
-        try { msm.removeOnActiveSessionsChangedListener(sessionsListener) } catch (e: Exception) { }
+        try { msm.removeOnActiveSessionsChangedListener(sessionsListener) } catch (e: Exception) { Registro.w("Pages:851", e) }
         controller?.unregisterCallback(callback)
         super.onDetachedFromWindow()
     }
@@ -916,7 +916,7 @@ class MusicCard(context: Context) : FrameLayout(context) {
             val b = Palette.darken(small.getPixel(1, 1), 0.35f)
             bg.colors = intArrayOf(a, b)
             play.dark = Palette.darken(small.getPixel(0, 0), 0.4f)
-        } catch (e: Exception) { }
+        } catch (e: Exception) { Registro.w("Pages:919", e) }
     }
 
     private fun updateProgress() {

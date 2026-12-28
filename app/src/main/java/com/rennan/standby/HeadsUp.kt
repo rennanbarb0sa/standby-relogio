@@ -41,7 +41,7 @@ object HeadsUp {
                 }
                 val (code, _) = Shz.exec("settings put global heads_up_notifications_enabled 0")
                 if (code == 0) showNotice(app)
-            } catch (e: Throwable) { }
+            } catch (e: Throwable) { Registro.w("HeadsUp:44", e) }
         }
     }
 
@@ -57,7 +57,7 @@ object HeadsUp {
                     sp(app).edit().remove(KEY).commit()
                     hideNotice(app)
                 }
-            } catch (e: Throwable) { }
+            } catch (e: Throwable) { Registro.w("HeadsUp:60", e) }
         }
     }
 
@@ -82,11 +82,11 @@ object HeadsUp {
                 .setOngoing(true)
                 .build()
             nm.notify(NOTIF_ID, n)
-        } catch (e: Throwable) { }
+        } catch (e: Throwable) { Registro.w("HeadsUp:85", e) }
     }
 
     private fun hideNotice(ctx: Context) {
-        try { ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID) } catch (e: Throwable) { }
+        try { ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID) } catch (e: Throwable) { Registro.w("HeadsUp:89", e) }
     }
 }
 

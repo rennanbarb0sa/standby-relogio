@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "4").toInt()
-        versionName = "4.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
+        versionName = "4.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "4")
     }
 
     // Chave do Tempus: só existe na compilação do GitHub (descriptografada com o segredo

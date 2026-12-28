@@ -30,11 +30,10 @@ import java.util.Locale
 object News {
     /** O que aparece depois de atualizar (a primeira linha é o título). */
     val current = listOf(
-        "Novidades da 4.0",
-        "🔐 O Tempus agora é assinado com uma chave só sua: ninguém mais consegue publicar uma versão dele",
-        "✅ Antes de instalar uma atualização, o Tempus confere a impressão digital e a assinatura do arquivo",
-        "🔔 Os avisos do topo do Android sempre voltam: ao sair da Mesa, ao abrir o app, ao reiniciar e ao tirar do carregador",
-        "Enquanto estiverem pausados, uma notificação avisa e tem o botão \"Reativar agora\""
+        "Novidades da 4.1",
+        "🧾 Registro de erros: falhas que o Tempus contorna sozinho agora ficam anotadas",
+        "Veja em Sobre → Ver registro de erros; dá para copiar e mandar",
+        "O relatório de quando o app fecha também traz os últimos avisos"
     )
 }
 
@@ -128,7 +127,7 @@ object Backup {
                 val name = "tempus-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json"
                 val file = DocumentsContract.createDocument(ctx.contentResolver, dir, "application/json", name)
                 if (file != null) writeTo(ctx, file)
-            } catch (e: Exception) { }
+            } catch (e: Exception) { Registro.w("Extras:131", e) }
         }.start()
     }
 }
@@ -257,13 +256,41 @@ class AboutActivity : Activity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
                     "https://github.com/rennanbarb0sa/standby-relogio/issues/new?body=" + Uri.encode(body))))
-            } catch (e: Exception) { }
+            } catch (e: Exception) { Registro.w("Extras:260", e) }
         }, u.lp(dp(8)))
+        col.addView(u.row("🧾 Ver registro de erros") { showLog() }, u.lp(dp(8)))
         col.addView(u.row("📄 Política de privacidade") { showText("Privacidade", PRIVACY) }, u.lp(dp(8)))
         col.addView(u.row("⚖️ Licenças") { showText("Licenças", LICENSES) }, u.lp(dp(8)))
         col.addView(u.row("🛠 Configuração inicial (permissões)") {
             startActivity(Intent(this, SetupActivity::class.java))
         }, u.lp(dp(8)))
+    }
+
+    /** Registro de erros: dá para copiar e mandar, ou limpar. */
+    private fun showLog() {
+        val text = Registro.text(this)
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(Color.rgb(220, 220, 220))
+            setTextIsSelectable(true)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Registro de erros (${Registro.count})")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Copiar") { _, _ ->
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Registro do Tempus", text))
+                Toast.makeText(this, "Registro copiado", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Limpar") { _, _ ->
+                Registro.clear()
+                Toast.makeText(this, "Registro limpo", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
     }
 
     private fun showText(title: String, body: String) {

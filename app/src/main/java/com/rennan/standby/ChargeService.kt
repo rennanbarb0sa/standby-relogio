@@ -77,7 +77,7 @@ class ChargeService : Service(), SensorEventListener {
     override fun onDestroy() {
         stopWatching()
         if (registered) {
-            try { unregisterReceiver(receiver) } catch (e: Exception) { }
+            try { unregisterReceiver(receiver) } catch (e: Exception) { Registro.w("ChargeService:80", e) }
             registered = false
         }
         super.onDestroy()
@@ -176,7 +176,7 @@ class ChargeService : Service(), SensorEventListener {
             sm.unregisterListener(this)
             watching = false
         }
-        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (e: Exception) { }
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (e: Exception) { Registro.w("ChargeService:179", e) }
         wakeLock = null
     }
 
@@ -230,7 +230,7 @@ class ChargeService : Service(), SensorEventListener {
         const val ACTION_CLOSE = "com.rennan.standby.FECHAR_RELOGIO"
 
         fun start(ctx: Context) {
-            try { ctx.startForegroundService(Intent(ctx, ChargeService::class.java)) } catch (e: Exception) { }
+            try { ctx.startForegroundService(Intent(ctx, ChargeService::class.java)) } catch (e: Exception) { Registro.w("ChargeService:233", e) }
         }
 
         fun stop(ctx: Context) {
@@ -256,7 +256,7 @@ class ChargeService : Service(), SensorEventListener {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(ClockActivity.EXTRA_FROM_CHARGER, true)
                 .putExtra(ClockActivity.EXTRA_WAKE, wake)
-            try { ctx.startActivity(i) } catch (e: Exception) { }
+            try { ctx.startActivity(i) } catch (e: Exception) { Registro.w("ChargeService:259", e) }
         }
 
         fun closeClock(ctx: Context) {
